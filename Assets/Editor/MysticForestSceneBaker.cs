@@ -43,7 +43,8 @@ namespace LostKingdom.Editor
                 return;
             }
             if (GameObject.Find("Mystic Forest ravine") && !ForestLevelUpgrade.NeedsTreeCanopyUpgrade()
-                && !ForestLevelUpgrade.NeedsFloatingPlatformUpgrade()) return;
+                && !ForestLevelUpgrade.NeedsFloatingPlatformUpgrade()
+                && !ForestLevelUpgrade.NeedsMysticForestAbyssRedesign()) return;
             BakeActiveScene();
         }
 
@@ -63,6 +64,9 @@ namespace LostKingdom.Editor
             try
             {
                 ForestLevelUpgrade.UpgradeForestRoadVisuals();
+                ForestLevelUpgrade.ApplyMysticForestAbyssRedesign();
+                ForestLevelUpgrade.UpgradeTreeCanopies();
+                ForestLevelUpgrade.FixWalkingColliders();
                 PersistProceduralAssets();
                 EditorSceneManager.MarkSceneDirty(scene);
                 EditorSceneManager.SaveScene(scene);
@@ -80,6 +84,9 @@ namespace LostKingdom.Editor
             try
             {
                 ForestLevelUpgrade.UpgradePoisonMushroomVisuals();
+                ForestLevelUpgrade.ApplyMysticForestAbyssRedesign();
+                ForestLevelUpgrade.UpgradeTreeCanopies();
+                ForestLevelUpgrade.FixWalkingColliders();
                 PersistProceduralAssets();
                 EditorSceneManager.MarkSceneDirty(scene);
                 EditorSceneManager.SaveScene(scene);
@@ -110,6 +117,7 @@ namespace LostKingdom.Editor
                 ForestLevelUpgrade.Build();
             }
             ForestLevelUpgrade.FixWalkingColliders();
+            ForestLevelUpgrade.ApplyMysticForestAbyssRedesign();
             ForestLevelUpgrade.UpgradeTreeCanopies();
             PersistProceduralAssets();
             EditorSceneManager.MarkSceneDirty(scene);

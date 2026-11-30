@@ -28,7 +28,7 @@ namespace LostKingdom
         }
         void Update()
         {
-            if (!GameManager.Instance.IsPlaying) return;
+            if (!GameManager.Instance || !GameManager.Instance.IsPlaying) return;
             visual.Rotate(0, 30 * Time.deltaTime, 0);
             visual.localPosition = Vector3.up * (1.8f + Mathf.Sin(Time.time * 1.5f) * .2f);
         }
@@ -38,7 +38,7 @@ namespace LostKingdom
             collected = true;
             if (aura) aura.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             CollectionEffect.Play(transform.position + Vector3.up * 2, Color.cyan);
-            GameManager.Instance.CollectCrystal();
+            if (GameManager.Instance) GameManager.Instance.CollectCrystal();
             StartCoroutine(CollectRise());
         }
         IEnumerator CollectRise()

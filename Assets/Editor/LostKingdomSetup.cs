@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -19,7 +20,8 @@ namespace LostKingdom.Editor
         static TMP_FontAsset font;
         static GameManager game;
         static UIManager ui;
-        static GameObject treePrefab, rockPrefab, fragmentPrefab, lanternPrefab;
+        static GameObject[] treePrefabs = new GameObject[0];
+        static GameObject rockPrefab, fragmentPrefab, lanternPrefab;
         static readonly Color Ink = new Color(.025f, .055f, .085f, .96f);
         static readonly Color Parchment = new Color(.91f, .88f, .72f);
 
@@ -101,14 +103,13 @@ namespace LostKingdom.Editor
         }
         static void MakePrefabs()
         {
-            var tree = new GameObject("Low-poly pine");
-            Shape("Trunk", PrimitiveType.Cylinder, new Vector3(0, 2, 0), new Vector3(.65f, 2, .65f), bark, tree.transform);
-            for (int i = 0; i < 3; i++)
-            {
-                var crown = Shape("Faceted crown", PrimitiveType.Sphere, new Vector3(0, 4 + i * 1.5f, 0), new Vector3(4 - i, 3.7f - i * .4f, 4 - i), leaf, tree.transform, false);
-                crown.transform.rotation = Quaternion.Euler(0, i * 45, 12);
-            }
-            treePrefab = Prefab(tree, "PineTree");
+            treePrefabs = AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/Prefabs/BlenderForestTrees" })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Select(AssetDatabase.LoadAssetAtPath<GameObject>)
+                .Where(p => p)
+                .OrderBy(p => p.name)
+                .ToArray();
+            if (treePrefabs.Length == 0) throw new System.InvalidOperationException("Import the Blender forest tree models before generating the demo scene.");
             var rock = Shape("Mossy boulder", PrimitiveType.Sphere, Vector3.zero, new Vector3(2, 1.5f, 2.2f), stone);
             rockPrefab = Prefab(rock, "Rock");
             var fragment = new GameObject("Light fragment");
@@ -137,7 +138,7 @@ namespace LostKingdom.Editor
             {
                 float z = Random.Range(-10, 187), x = Random.Range(-47, 47);
                 if (Mathf.Abs(x - TrailX(z)) < 8 || NearStation(x, z) || z > 155 && Mathf.Abs(x) < 12) continue;
-                var tree = Place(treePrefab, new Vector3(x, 0, z)); tree.transform.localScale = Vector3.one * Random.Range(.8f, 1.6f);
+                var tree = Place(treePrefabs[Random.Range(0, treePrefabs.Length)], new Vector3(x, 0, z)); tree.transform.localScale = Vector3.one * Random.Range(.9f, 1.08f);
             }
             for (int i = 0; i < 95; i++)
             {
@@ -279,7 +280,7 @@ namespace LostKingdom.Editor
             var stats = Panel("Journey", ui.hud.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(390, 146), new Vector2(24, -24), Ink);
             Text(stats.transform, "MYSTIC FOREST  /  I", 18, new Vector2(0, 46), new Vector2(350, 30), TextAlignmentOptions.Left);
             ui.fragmentText = Text(stats.transform, "Light Fragments: 0/5", 24, new Vector2(0, 4), new Vector2(350, 35), TextAlignmentOptions.Left);
-            ui.crystalText = Text(stats.transform, "Crystals Collected: 0/3", 21, new Vector2(0, -35), new Vector2(350, 35), TextAlignmentOptions.Left);
+            ui.crystalText = Text(stats.transform, "Crystal of Light: 0/1", 21, new Vector2(0, -35), new Vector2(350, 35), TextAlignmentOptions.Left);
             var objective = Panel("Objective", ui.hud.transform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(460, 125), new Vector2(-24, -24), Ink);
             ui.objectiveText = Text(objective.transform, "", 22, Vector2.zero, new Vector2(415, 105), TextAlignmentOptions.Left);
             var lower = Panel("Interaction and guidance", ui.hud.transform, new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(1000, 150), new Vector2(0, 20), new Color(.025f, .055f, .085f, .85f));
@@ -290,7 +291,7 @@ namespace LostKingdom.Editor
             Text(ui.menu.transform, "AN ELDORIA CHRONICLE", 18, new Vector2(0, 294), new Vector2(680, 30));
             Text(ui.menu.transform, "THE LOST\nKINGDOM", 66, new Vector2(0, 184), new Vector2(680, 190));
             Text(ui.menu.transform, "I  /  MYSTIC FOREST", 24, new Vector2(0, 55), new Vector2(680, 40));
-            Text(ui.menu.transform, "The Heart of Eldoria is broken.\nAren, gather five lights and awaken the forest.", 22, new Vector2(0, -12), new Vector2(650, 85));
+            Text(ui.menu.transform, "An ancient curse has plunged the kingdom into darkness. Recover five Light Fragments, awaken the Crystal of Light, and restore the Mystic Forest.", 22, new Vector2(0, -12), new Vector2(650, 85));
             Button(ui.menu.transform, "Play", -105, game.Play);
             Button(ui.menu.transform, "Settings", -170, ui.OpenSettings);
             Button(ui.menu.transform, "Exit", -235, menuManager.Quit);
@@ -300,7 +301,7 @@ namespace LostKingdom.Editor
             Button(ui.pause.transform, "Resume", 35, game.Resume); Button(ui.pause.transform, "Restart Level", -35, game.Restart); Button(ui.pause.transform, "Main Menu", -105, game.MainMenu);
             ui.complete = ScreenPanel(canvas.transform, "Level complete", new Vector2(820, 650));
             Text(ui.complete.transform, "LEVEL 1 COMPLETE!", 44, new Vector2(0, 225), new Vector2(780, 80));
-            Text(ui.complete.transform, "Crystal of Light Collected – 1/3\n\nMystic Forest has been restored.", 27, new Vector2(0, 92), new Vector2(760, 155));
+            Text(ui.complete.transform, "Crystal of Light Collected – 1/1\n\nMystic Forest has been restored.", 27, new Vector2(0, 92), new Vector2(760, 155));
             Text(ui.complete.transform, "Level 2 – Ancient Cave\nwill be available in a future version.", 22, new Vector2(0, -55), new Vector2(760, 90));
             Button(ui.complete.transform, "Restart Level", -165, game.Restart); Button(ui.complete.transform, "Main Menu", -235, game.MainMenu);
             ui.settings = ScreenPanel(canvas.transform, "Settings", new Vector2(650, 550));

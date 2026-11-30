@@ -25,9 +25,11 @@ namespace LostKingdom
         public static bool Interact(Key key)
         {
             if (Keyboard.current == null) return false;
-            bool requestedKey = Keyboard.current[key].wasPressedThisFrame;
-            // E is a common adventure-game interaction key; preserve Enter for existing UI guidance/tests.
-            return requestedKey || (key == Key.Enter && Keyboard.current.eKey.wasPressedThisFrame);
+            var keyboard = Keyboard.current;
+            // Keep E consistent with the mushroom prompt even when an older scene has
+            // a serialized Enter binding. Enter remains accepted for existing controls.
+            bool requestedKey = key != Key.None && keyboard[key].wasPressedThisFrame;
+            return requestedKey || keyboard.eKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame;
         }
         public static bool Pause => Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
     }
