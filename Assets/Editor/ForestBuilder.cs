@@ -10,14 +10,15 @@ namespace LostKingdom.EditorTools
     /// <summary>
     /// Builds Chapter I, the Mystic Forest: a sculpted forest basin enclosed by mountains (natural, invisible
     /// boundaries), a river with a waterfall, ruins, the Old Grove, the Moonwell, the Circle of Stones rune puzzle,
-    /// the ancient sealed gate and the sanctuary holding the Crystal of Verdant Light.
+    /// the ancient sealed gate and the sanctuary verse and the Kneeling Hollow where the Crystal of Verdant Light is hidden. The forest is a cursed wood at midnight.
     /// </summary>
     public static class ForestBuilder
     {
         public const string Scene = "MysticForest";
         const float WaterLevel = 0f;
         static readonly Vector2 Spawn = new Vector2(0, -112), Circle = new Vector2(0, 62), Sanctuary = new Vector2(0, 130),
-            Grove = new Vector2(-64, 56), Ruins = new Vector2(66, -48), Moonwell = new Vector2(72, 72), GateXZ = new Vector2(0, 100);
+            Grove = new Vector2(-64, 56), Ruins = new Vector2(66, -48), Moonwell = new Vector2(72, 72), GateXZ = new Vector2(0, 100),
+            Hollow = new Vector2(92, 30);
         const string Trees = "Assets/Prefabs/BlenderForestTrees/Forest_";
 
         static float RiverZ(float x) => -12 + 10 * Mathf.Sin(x / 38f) + 4 * Mathf.Sin(x / 17f + 1);
@@ -73,6 +74,8 @@ namespace LostKingdom.EditorTools
             h = Mathf.Lerp(h, 3.4f, S(17, 11, Dist(x, z, Circle)));
             h = Mathf.Lerp(h, 3.2f, S(20, 10, Dist(x, z, Ruins)) * .8f);
             h = Mathf.Lerp(h, 3.6f, S(22, 8, Dist(x, z, GateXZ - new Vector2(0, 8))));
+            // The Kneeling Hollow: a sunken glade in the eastern deadwood.
+            h = Mathf.Lerp(h, 2.2f + WorldKit.Fbm2(x / 6f, z / 6f, 2) * .5f, S(15, 8, Dist(x, z, Hollow)));
             // Gentle trail beds.
             h -= S(3.5f, .5f, PathDistance(x, z)) * .25f;
             // River, from the falls in the west to the gorge in the east.
@@ -104,8 +107,10 @@ namespace LostKingdom.EditorTools
             var wood = WorldKit.Surface("medieval_wood", 2f, new Color(.75f, .7f, .62f));
             var bark = WorldKit.Surface("pine_bark", 1.5f);
             var iron = WorldKit.Plain("Forged iron", new Color(.16f, .15f, .14f), .45f, .85f);
-            var water = WorldKit.Water("Forest water", new Color(.12f, .2f, .19f, .82f));
-            var falls = WorldKit.Water("Waterfall sheet", new Color(.7f, .82f, .85f, .5f), .8f);
+            var water = WorldKit.Water("Forest water", new Color(.03f, .05f, .06f, .9f));
+            var falls = WorldKit.Water("Waterfall sheet", new Color(.3f, .36f, .4f, .45f), .8f);
+            var deadBark = WorldKit.Surface("pine_bark", 1.5f, new Color(.42f, .4f, .38f), "Dead bark");
+            WorldKit.ParticlePrefix = "Night forest ";
 
             // ---------------- terrain ----------------
             var layers = new[]
@@ -148,7 +153,9 @@ namespace LostKingdom.EditorTools
             PlantTrees(terrain, rng);
             PlantGrass(terrain);
             ScatterRocks(world, rock, rng);
-            FallenLogs(world, bark, rng);
+            FallenLogs(world, deadBark, rng);
+            PlantDeadTrees(world, deadBark, rng);
+            ScatterBranches(world, deadBark, rng);
 
             // ---------------- landmarks ----------------
             BuildRuins(world, slates, mossDressed, blocks, rng);
@@ -156,8 +163,9 @@ namespace LostKingdom.EditorTools
             BuildGrove(world, bark, rock);
             BuildMoonwell(world, mossDressed, fx);
             var gate = BuildGate(world, mossDressed, blocks, wood, iron, bark, mossyStone, fx);
-            var shrine = BuildSanctuary(world, mossDressed, blocks, fx);
-            var puzzle = BuildStoneCircle(gameplay, world, rock, gate, shrine);
+            var shrine = BuildHollow(world, gameplay, rock, deadBark, blocks, fx, rng);
+            BuildSanctuary(world, gameplay, mossDressed, blocks, fx, shrine);
+            var puzzle = BuildStoneCircle(gameplay, world, rock, gate);
             BuildClues(gameplay, rock, mossDressed);
             BuildCamp(gameplay, world, rock, bark, fx);
 
@@ -170,6 +178,8 @@ namespace LostKingdom.EditorTools
                 var b = WorldKit.Marker<BoxCollider>("Edge " + i, boundary, (p0 + p1) * .5f + Vector3.up * 40);
                 b.transform.rotation = Quaternion.LookRotation(p1 - p0);
                 b.size = new Vector3(2, 160, (p1 - p0).magnitude + 1);
+                // Ignore Raycast layer: still blocks the adventurer, but the camera never bumps into the invisible edge.
+                b.gameObject.layer = 2;
             }
 
             // ---------------- checkpoints along the way ----------------
@@ -188,6 +198,7 @@ namespace LostKingdom.EditorTools
             var regionCircle = WorldKit.Region(mapGroup, "circle", "Circle of Stones", G(0, 62, 30), new Vector3(40, 80, 34));
             var regionGate = WorldKit.Region(mapGroup, "gate", "The Sealed Gate", G(0, 90, 30), new Vector3(40, 80, 18));
             var regionSanct = WorldKit.Region(mapGroup, "sanctuary", "Verdant Sanctuary", G(0, 130, 30), new Vector3(46, 80, 42));
+            var regionHollow = WorldKit.Region(mapGroup, "hollow", "The Kneeling Hollow", G(Hollow.x, Hollow.y, 30), new Vector3(30, 80, 30));
 
             WorldKit.MapMark(mapGroup, MapMarkerKind.Gate, "Sealed gate", G(0, 98, 0));
             WorldKit.MapMark(mapGroup, MapMarkerKind.Landmark, "Standing stones", G(0, 62, 0), 0, regionCircle);
@@ -197,26 +208,39 @@ namespace LostKingdom.EditorTools
             WorldKit.MapMark(mapGroup, MapMarkerKind.Objective, "old carvings?", G(-82, -6, 0), 24, null, "clue/falls");
             WorldKit.MapMark(mapGroup, MapMarkerKind.Objective, "old carvings?", G(64, -44, 0), 26, null, "clue/ruins");
             WorldKit.MapMark(mapGroup, MapMarkerKind.Objective, "old carvings?", G(70, 74, 0), 22, null, "clue/moonwell");
-            WorldKit.MapMark(mapGroup, MapMarkerKind.Crystal, "Crystal", G(0, 130, 0), 0, null, null, "runes");
+            // The sanctuary verse only narrows the search to an area; the exact spot appears once the hollow is found.
+            WorldKit.MapMark(mapGroup, MapMarkerKind.Objective, "kneeling trees?", G(Hollow.x - 7, Hollow.y + 6, 0), 30, null, null, "hollow-verse");
+            WorldKit.MapMark(mapGroup, MapMarkerKind.Crystal, "Crystal", G(Hollow.x, Hollow.y, 0), 0, regionHollow, null, "hollow-verse");
 
             var levelMap = WorldKit.Marker<LevelMap>("Level map", mapGroup, Vector3.zero);
             levelMap.worldMin = new Vector2(-125, -135); levelMap.worldMax = new Vector2(125, 160); levelMap.mapTitle = "The Mystic Forest";
 
             // ---------------- light & atmosphere ----------------
-            var sun = WorldKit.Sun(new Vector3(42, -28, 0), new Color(1f, .9f, .74f), 2.3f);
-            var sky = WorldKit.Sky("Forest sky", new Color(.42f, .55f, .62f), new Color(.3f, .32f, .28f), 1.15f, 1.05f);
-            WorldKit.Atmosphere(sky, new Color(.6f, .67f, .68f), .0034f, new Color(.62f, .66f, .66f), new Color(.5f, .5f, .42f), new Color(.2f, .18f, .14f));
-            WorldKit.GlobalVolume("Post processing", WorldKit.Profile("Forest grade", new WorldKit.Grade { exposure = .15f, contrast = 14, saturation = 4, bloom = .55f, bloomThreshold = 1f, vignette = .28f, temperature = 0, shadows = new Color(.95f, 1f, 1.05f), highlights = new Color(1.04f, 1f, .95f) }));
-            WorldKit.Mist(fx, new Vector3(0, 1.4f, -10), new Vector3(200, 1.5f, 24), new Color(.78f, .85f, .85f, .12f), 9, 60);
-            WorldKit.Mist(fx, new Vector3(0, 3f, 60), new Vector3(220, 4, 200), new Color(.8f, .86f, .84f, .07f), 14, 50);
-            WorldKit.FallingLeaves(fx, new Vector3(0, 14, 0), new Vector3(200, 6, 240), new Color(.55f, .48f, .2f, .9f), 60);
-            WorldKit.DustMotes(fx, new Vector3(0, 5, 0), new Vector3(200, 8, 240), new Color(1f, .92f, .7f, .5f), 200);
+            // Midnight: a pale moon behind the clouds, thick ground fog and almost no colour.
+            var sun = WorldKit.Sun(new Vector3(52, -40, 0), Night.Moon, Night.MoonIntensity);
+            sun.name = "Moon"; sun.shadowStrength = .55f;
+            var sky = WorldKit.Sky("Forest night sky", new Color(.32f, .38f, .5f), new Color(.14f, .15f, .17f), .55f, .8f, 0f);
+            // No sun or moon disc in the sky: an overcast evening.
+            sky.SetFloat("_SunDisk", 0); sky.DisableKeyword("_SUNDISK_SIMPLE"); sky.DisableKeyword("_SUNDISK_HIGH_QUALITY"); sky.EnableKeyword("_SUNDISK_NONE");
+            WorldKit.Atmosphere(sky, Night.Fog, Night.FogDensity, new Color(.5f, .56f, .66f), new Color(.36f, .4f, .46f), new Color(.15f, .15f, .16f));
+            RenderSettings.reflectionIntensity = .25f;
+            WorldKit.GlobalVolume("Post processing", WorldKit.Profile("Forest grade", new WorldKit.Grade { exposure = .75f, contrast = 12, saturation = -14, bloom = .5f, bloomThreshold = 1f, vignette = .24f, temperature = -8, tint = 4, shadows = new Color(.9f, .97f, 1.08f), highlights = new Color(.96f, 1f, 1.04f) }));
+            WorldKit.Mist(fx, new Vector3(0, 1.0f, -10), new Vector3(220, 1.2f, 40), new Color(.45f, .52f, .58f, .14f), 10, 60);
+            WorldKit.Mist(fx, new Vector3(0, 1.6f, 40), new Vector3(230, 2.5f, 260), new Color(.42f, .5f, .56f, .09f), 14, 90);
+            WorldKit.Mist(fx, new Vector3(0, 5f, 20), new Vector3(240, 6, 280), new Color(.4f, .46f, .52f, .05f), 18, 50);
+            WorldKit.FallingLeaves(fx, new Vector3(0, 14, 0), new Vector3(200, 6, 240), new Color(.2f, .17f, .12f, .9f), 30);
+            WorldKit.DustMotes(fx, new Vector3(0, 3, 0), new Vector3(200, 5, 240), new Color(.7f, .8f, .9f, .25f), 90);
 
             // ---------------- player & game ----------------
             var spawn = WorldKit.Group("Spawn point", gameplay);
             spawn.position = G(0, -106, 0); spawn.rotation = Quaternion.Euler(0, 0, 0);
-            var gm = WorldKit.PlayerRig(spawn, Music.Forest, Ambience.Forest, "Seek the Crystal of Verdant Light. Old songs say it sleeps beyond the cliffs to the north.");
+            var gm = WorldKit.PlayerRig(spawn, Music.Forest, Ambience.Night, "Seek the Crystal of Verdant Light, lost somewhere in this cursed wood.");
             gm.transform.SetParent(gameplay, true);
+            // The camera turns only when the player moves the mouse (or right stick): no automatic drift.
+            gm.cameraRig.autoFollow = false;
+            // A faint cold glow around the adventurer keeps the path underfoot readable in the dark.
+            var glow = WorldKit.PointLight("Adventurer's glow", gm.player.transform, gm.player.transform.position + new Vector3(0, 2.6f, -.4f), new Color(.62f, .72f, .9f), 1.2f, 10);
+            glow.gameObject.layer = 2;
 
             var gateTrigger = WorldKit.Marker<BoxCollider>("First sight of the gate", gameplay, G(0, 86, 2));
             gateTrigger.size = new Vector3(30, 8, 10);
@@ -226,13 +250,29 @@ namespace LostKingdom.EditorTools
             var ot2 = circleTrigger.gameObject.AddComponent<ObjectiveTrigger>(); ot2.objective = "@clues"; ot2.skipIfFlag = "runes";
 
             // ---------------- map illustration ----------------
+            // The parchment map is drawn from a daylight render, then the night returns.
+            sun.intensity = 2.3f; sun.color = Color.white;
+            var amb = (RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor);
+            RenderSettings.ambientSkyColor = new Color(.62f, .66f, .66f); RenderSettings.ambientEquatorColor = new Color(.5f, .5f, .42f); RenderSettings.ambientGroundColor = new Color(.2f, .18f, .14f);
+            foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l != sun) l.enabled = false;
             levelMap.illustration = WorldKit.BakeMap(Scene, levelMap.worldMin, levelMap.worldMax, terrain, WaterLevel);
+            foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None)) l.enabled = true;
+            foreach (var s in Object.FindObjectsByType<CrystalShrine>(FindObjectsSortMode.None)) if (s.crystalLight) s.crystalLight.enabled = true;
+            sun.intensity = Night.MoonIntensity; sun.color = Night.Moon;
+            (RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor) = amb;
+            WorldKit.ParticlePrefix = "";
 
             WorldKit.SaveScene(Scene);
             Debug.Log("LKTEST forest built");
         }
 
         // =====================================================================
+        static class Night
+        {
+            public static readonly Color Moon = new Color(.72f, .78f, .9f), Fog = new Color(.3f, .34f, .4f);
+            public const float MoonIntensity = 1.5f, FogDensity = .0055f;
+        }
+
         static Vector3 G(float x, float z, float up) => new Vector3(x, Height(x, z) + up, z);
 
         static Vector3 EllipsePoint(float a, float e) => new Vector3(Mathf.Cos(a) * 120 * e, 0, 12 + Mathf.Sin(a) * 150 * e) + Vector3.up * Height(Mathf.Cos(a) * 120 * e, 12 + Mathf.Sin(a) * 150 * e);
@@ -251,7 +291,7 @@ namespace LostKingdom.EditorTools
             if (PathDistance(x, z) < 3.2f + margin) return false;
             if (Mathf.Abs(z - RiverZ(x)) < 6.5f && x > FallsX - 6 && x < 118) return false;
             if (Dist(x, z, Spawn) < 17 + margin || Dist(x, z, Circle) < 19 + margin || Dist(x, z, Moonwell) < 13 + margin || Dist(x, z, Ruins) < 15 + margin) return false;
-            if (Dist(x, z, Sanctuary) < 15 + margin) return false;
+            if (Dist(x, z, Sanctuary) < 15 + margin || Dist(x, z, Hollow) < 10 + margin) return false;
             if (Mathf.Abs(x) < 26 && z > 84 && z < 108) return false;
             return true;
         }
@@ -266,15 +306,17 @@ namespace LostKingdom.EditorTools
 
         static void PlantTrees(Terrain terrain, Random rng)
         {
-            string[] broad = { "AncientOak_A", "AncientOak_B", "ForestElm_A", "TallBeech_A", "RedMaple_A", "SilverBirch_A", "YoungAspen_A", "YoungRowan_A" };
+            // No red maples, white birches or berried rowans: only dark, old species.
+            string[] broad = { "AncientOak_A", "AncientOak_B", "ForestElm_A", "TallBeech_A", "AncientOak_A", "ForestElm_A", "YoungAspen_A", "AncientOak_B" };
             string[] conifer = { "NorwaySpruce_A", "NorwaySpruce_B", "ScotsPine_A", "ScotsPine_B" };
             var all = broad.Concat(conifer).ToArray();
-            TuneTreeAssets(all);
+            TuneTreeAssets(all.Distinct().ToArray());
+            nightVariants.Clear();
             var protos = new List<TreePrototype>(); var heights = new Dictionary<int, float>();
-            float[] target = { 17, 16, 18, 21, 14, 16, 11, 8, 24, 22, 20, 19 };
+            float[] target = { 18, 17, 19, 22, 15, 17, 12, 13, 25, 23, 21, 20 };
             for (int i = 0; i < all.Length; i++)
             {
-                var prefab = WorldKit.Load<GameObject>(Trees + all[i] + ".prefab");
+                var prefab = NightVariant(all[i]);
                 if (!prefab) { Debug.LogWarning("LKTEST missing tree " + all[i]); continue; }
                 heights[protos.Count] = target[i] / PrefabHeight(prefab);
                 protos.Add(new TreePrototype { prefab = prefab, bendFactor = .2f });
@@ -308,7 +350,7 @@ namespace LostKingdom.EditorTools
                     {
                         position = new Vector3(u, (h - terrain.transform.position.y) / data.size.y, v), prototypeIndex = idx,
                         widthScale = scale, heightScale = scale, rotation = (float)rng.NextDouble() * Mathf.PI * 2,
-                        color = Color.Lerp(Color.white, new Color(.85f, .9f, .8f), (float)rng.NextDouble()), lightmapColor = Color.white
+                        color = Color.Lerp(Color.white, new Color(.8f, .82f, .8f), (float)rng.NextDouble()), lightmapColor = Color.white
                     });
                 }
             data.SetTreeInstances(instances.ToArray(), true);
@@ -351,9 +393,9 @@ namespace LostKingdom.EditorTools
             var data = terrain.terrainData;
             data.detailPrototypes = new[]
             {
-                WorldKit.GrassDetail("Meadow", WorldKit.GrassTexture("Grass_green", new Color(.16f, .24f, .08f), new Color(.45f, .55f, .22f), 1), .35f, .7f, .5f, .9f, new Color(.8f, .88f, .66f), new Color(.82f, .76f, .5f)),
-                WorldKit.GrassDetail("Tall", WorldKit.GrassTexture("Grass_tall", new Color(.2f, .24f, .1f), new Color(.6f, .58f, .3f), 2), .7f, 1.2f, .6f, 1.1f, new Color(.76f, .8f, .56f), new Color(.85f, .76f, .5f)),
-                WorldKit.GrassDetail("Flowers", WorldKit.GrassTexture("Grass_flowers", new Color(.16f, .26f, .09f), new Color(.4f, .5f, .2f), 3, true, new Color(.85f, .8f, .95f)), .35f, .6f, .5f, .8f, Color.white, new Color(.95f, .9f, .7f)),
+                WorldKit.GrassDetail("Night meadow", WorldKit.GrassTexture("Grass_night", new Color(.06f, .08f, .05f), new Color(.2f, .23f, .14f), 1), .35f, .7f, .5f, .9f, new Color(.55f, .6f, .52f), new Color(.5f, .47f, .4f)),
+                WorldKit.GrassDetail("Night tall", WorldKit.GrassTexture("Grass_night_tall", new Color(.08f, .09f, .05f), new Color(.28f, .27f, .17f), 2), .7f, 1.3f, .6f, 1.1f, new Color(.5f, .52f, .45f), new Color(.52f, .46f, .36f)),
+                WorldKit.GrassDetail("Withered", WorldKit.GrassTexture("Grass_withered", new Color(.1f, .08f, .05f), new Color(.3f, .25f, .16f), 3), .4f, .9f, .5f, .9f, new Color(.55f, .5f, .45f), new Color(.45f, .4f, .33f)),
             };
             data.SetDetailResolution(1024, 32);
             int res = data.detailResolution;
@@ -371,16 +413,233 @@ namespace LostKingdom.EditorTools
                     float edge = S(1.6f, 4f, path);
                     maps[0][z, x] = Mathf.RoundToInt(n * 10 * open * edge);
                     maps[1][z, x] = n > .55f ? Mathf.RoundToInt((n - .5f) * 14 * open) : 0;
-                    maps[2][z, x] = n < .38f && e < .85f ? Mathf.RoundToInt((.38f - n) * 16) : 0;
+                    maps[2][z, x] = n < .42f && e < .95f ? Mathf.RoundToInt((.42f - n) * 18) : 0;
                 }
             for (int i = 0; i < 3; i++) data.SetDetailLayer(0, 0, i, maps[i]);
+        }
+
+/// <summary>Forest-only copy of a tree prefab with dark, cold, desaturated foliage and bark. The shared tree assets stay untouched.</summary>
+        static readonly Dictionary<string, GameObject> nightVariants = new Dictionary<string, GameObject>();
+
+        static GameObject NightVariant(string species)
+        {
+            // Build each variant once per run: re-creating it would break prototypes that already point at it.
+            if (nightVariants.TryGetValue(species, out var made0) && made0) return made0;
+            string src = Trees + species + ".prefab", dst = WorldKit.Gen + "Prefabs/NightTree_" + species + ".prefab";
+            if (!WorldKit.Load<GameObject>(src)) return null;
+            AssetDatabase.DeleteAsset(dst);
+            AssetDatabase.CopyAsset(src, dst);
+            var root = PrefabUtility.LoadPrefabContents(dst);
+            var made = new Dictionary<Material, Material>();
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i]; if (!m) continue;
+                    if (!made.TryGetValue(m, out var night))
+                    {
+                        string path = WorldKit.Gen + "Materials/Night_" + m.name + ".mat";
+                        AssetDatabase.DeleteAsset(path);
+                        night = new Material(m) { name = "Night_" + m.name };
+                        bool leaf = m.name.Contains("Foliage");
+                        var c = m.GetColor("_BaseColor"); float grey = c.grayscale;
+                        c = Color.Lerp(c, new Color(grey, grey, grey), leaf ? .55f : .4f);
+                        night.SetColor("_BaseColor", leaf ? new Color(c.r * .7f, c.g * .78f, c.b * .76f, 1) : new Color(c.r * .8f, c.g * .8f, c.b * .82f, 1));
+                        night.SetFloat("_Smoothness", leaf ? .04f : .08f);
+                        AssetDatabase.CreateAsset(night, path);
+                        made[m] = night;
+                    }
+                    mats[i] = night;
+                }
+                r.sharedMaterials = mats;
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, dst);
+            PrefabUtility.UnloadPrefabContents(root);
+            return nightVariants[species] = WorldKit.Load<GameObject>(dst);
+        }
+
+        // ---------------- dead and twisted trees ----------------
+        static Mesh DeadTreeMesh(int seed, out float height)
+        {
+            var r = new Random(seed * 7919 + 13);
+            float F() => (float)r.NextDouble();
+            height = 7 + F() * 7;
+            float lean = .6f + F() * 1.6f, twistA = 1 + F() * 2, twistB = 1 + F() * 2, phase = F() * 6.28f;
+            var trunk = new Vector3[6];
+            for (int k = 0; k < 6; k++)
+            {
+                float t = k / 5f;
+                trunk[k] = new Vector3(Mathf.Sin(t * twistA + phase) * lean * t, height * t, Mathf.Cos(t * twistB + phase) * lean * t * .8f);
+            }
+            Vector3 OnTrunk(float t) { float f = t * 5; int i = Mathf.Min(4, Mathf.FloorToInt(f)); return Vector3.Lerp(trunk[i], trunk[i + 1], f - i); }
+            var parts = new List<Mesh>();
+            string key = "DeadTree" + seed + "_";
+            parts.Add(WorldKit.Tube(key + "trunk", trunk, .42f + F() * .2f, .07f, 10, 5));
+            // Gnarled roots gripping the ground.
+            int roots = 4 + r.Next(3);
+            for (int i = 0; i < roots; i++)
+            {
+                float a = (i + F() * .5f) / roots * Mathf.PI * 2; Vector3 d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                parts.Add(WorldKit.Tube(key + "root" + i, new[] { new Vector3(0, .7f, 0) + d * .1f, d * .9f + Vector3.up * .25f, d * (1.7f + F()) + Vector3.down * .35f }, .28f, .05f, 7, 4));
+            }
+            // Crooked, leafless branches reaching up and out, some drooping like clawed hands.
+            int branches = 5 + r.Next(4);
+            for (int i = 0; i < branches; i++)
+            {
+                float t = .35f + F() * .55f; Vector3 p0 = OnTrunk(t);
+                float a = F() * Mathf.PI * 2; Vector3 d = new Vector3(Mathf.Cos(a), .35f + F() * .7f, Mathf.Sin(a)).normalized;
+                float len = (2.2f + F() * 3.2f) * (1.2f - t * .5f);
+                Vector3 kink = new Vector3(F() - .5f, F() - .7f, F() - .5f) * len * .45f;
+                var path = new[] { p0, p0 + d * len * .45f + kink * .5f, p0 + d * len + kink, p0 + d * len * 1.25f + kink + Vector3.down * F() * .8f };
+                parts.Add(WorldKit.Tube(key + "branch" + i, path, .17f * (1.2f - t * .6f), .02f, 6, 4));
+                int twigs = 1 + r.Next(2);
+                for (int k = 0; k < twigs; k++)
+                {
+                    Vector3 q0 = Vector3.Lerp(path[1], path[2], F());
+                    Vector3 td = (d + new Vector3(F() - .5f, F() * .6f, F() - .5f) * 1.6f).normalized;
+                    parts.Add(WorldKit.Tube(key + "twig" + i + "_" + k, new[] { q0, q0 + td * .8f, q0 + td * 1.6f + Vector3.down * .2f }, .06f, .01f, 5, 3));
+                }
+            }
+            var combine = parts.Select(m => new CombineInstance { mesh = m, transform = Matrix4x4.identity }).ToArray();
+            var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.CombineMeshes(combine, true, true);
+            mesh.RecalculateNormals();
+            foreach (var m in parts) AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(m));
+            return WorldKit.SaveMesh(mesh, "DeadTree" + seed);
+        }
+
+        static void DeadTree(Transform parent, Mesh mesh, float height, Material bark, Vector3 at, float yaw, float scale)
+        {
+            var go = WorldKit.Mesh("Dead tree", mesh, bark, parent, at + Vector3.down * .25f, Quaternion.Euler(0, yaw, 0), Vector3.one * scale, false);
+            var col = go.AddComponent<CapsuleCollider>(); col.radius = .45f; col.height = height * .6f; col.center = new Vector3(0, height * .3f, 0);
+            go.isStatic = true;
+        }
+
+        static readonly List<(Mesh mesh, float height)> deadTrees = new List<(Mesh, float)>();
+
+        static void PlantDeadTrees(Transform world, Material bark, Random rng)
+        {
+            deadTrees.Clear();
+            for (int i = 0; i < 12; i++) { var m = DeadTreeMesh(i, out float h); deadTrees.Add((m, h)); }
+            var g = WorldKit.Group("Dead and twisted trees", world);
+            int planted = 0;
+            for (int i = 0; i < 900 && planted < 340; i++)
+            {
+                float a = (float)rng.NextDouble() * Mathf.PI * 2, e = Mathf.Sqrt((float)rng.NextDouble()) * 1.25f;
+                float x = Mathf.Cos(a) * 120 * e, z = 12 + Mathf.Sin(a) * 150 * e;
+                if (e < 1.02f && !Clear(x, z, 1.5f)) continue;
+                float h = Height(x, z); if (h < WaterLevel + .4f || h > 40) continue;
+                // Thicker towards the cursed east and along the outer woods.
+                float bias = .35f + S(20, 110, x) * .4f + S(.7f, 1f, e) * .3f;
+                if (rng.NextDouble() > bias) continue;
+                var t = deadTrees[rng.Next(deadTrees.Count)];
+                DeadTree(g, t.mesh, t.height, bark, new Vector3(x, h, z), (float)rng.NextDouble() * 360, .8f + (float)rng.NextDouble() * .5f);
+                planted++;
+            }
+            Debug.Log("LKTEST dead trees " + planted);
+        }
+
+        static void ScatterBranches(Transform world, Material bark, Random rng)
+        {
+            var g = WorldKit.Group("Dead branches", world);
+            var sticks = new List<Mesh>();
+            for (int i = 0; i < 8; i++)
+            {
+                float len = 1.2f + i * .35f;
+                sticks.Add(WorldKit.Tube("Stick" + i, new[] { Vector3.zero, new Vector3(len * .4f, .08f, (i % 3 - 1) * .2f), new Vector3(len, 0, (i % 2) * .3f) }, .07f + i * .008f, .015f, 6, 3));
+            }
+            for (int i = 0; i < 520; i++)
+            {
+                float a = (float)rng.NextDouble() * Mathf.PI * 2, e = Mathf.Sqrt((float)rng.NextDouble()) * 1.02f;
+                float x = Mathf.Cos(a) * 120 * e, z = 12 + Mathf.Sin(a) * 150 * e;
+                if (PathDistance(x, z) < 1.4f || Mathf.Abs(z - RiverZ(x)) < 6) continue;
+                float h = Height(x, z); if (h < WaterLevel + .3f) continue;
+                WorldKit.Mesh("Dead branch", sticks[rng.Next(sticks.Count)], bark, g, new Vector3(x, h + .05f, z), Quaternion.Euler((float)rng.NextDouble() * 8, (float)rng.NextDouble() * 360, (float)rng.NextDouble() * 8), Vector3.one, false);
+            }
+        }
+
+        // ---------------- the Kneeling Hollow ----------------
+        static CrystalShrine BuildHollow(Transform world, Transform gameplay, Material rock, Material bark, Material blocks, Transform fx, Random rng)
+        {
+            var g = WorldKit.Group("The Kneeling Hollow", world);
+            Vector3 c = G(Hollow.x, Hollow.y, 0);
+            // A ring of old trees bowed towards the centre, broken only by a narrow gap on the west side.
+            for (int i = 0; i < 16; i++)
+            {
+                float deg = i / 16f * 360f + 11; if (Mathf.Abs(Mathf.DeltaAngle(deg, 180)) < 16) continue;
+                float rad = deg * Mathf.Deg2Rad, r = 10.5f + (float)rng.NextDouble() * 2.5f;
+                Vector3 p = new Vector3(Hollow.x + Mathf.Cos(rad) * r, 0, Hollow.y + Mathf.Sin(rad) * r); p.y = Height(p.x, p.z);
+                var t = deadTrees[i % deadTrees.Count];
+                var go = WorldKit.Mesh("Kneeling tree", t.mesh, bark, g, p + Vector3.down * .3f, Quaternion.identity, Vector3.one * 1.25f, false);
+                Vector3 inward = (c - p); inward.y = 0; inward.Normalize();
+                go.transform.rotation = Quaternion.AngleAxis(18 + (float)rng.NextDouble() * 10, Vector3.Cross(Vector3.up, inward)) * Quaternion.Euler(0, (float)rng.NextDouble() * 360, 0);
+                var col = go.AddComponent<CapsuleCollider>(); col.radius = .5f; col.height = t.height * .5f; col.center = new Vector3(0, t.height * .25f, 0);
+            }
+            // Boulders close the gaps between the trees.
+            for (int i = 0; i < 22; i++)
+            {
+                float deg = i / 22f * 360f; if (Mathf.Abs(Mathf.DeltaAngle(deg, 180)) < 14) continue;
+                float rad = deg * Mathf.Deg2Rad, r = 12.5f + (float)rng.NextDouble() * 2;
+                Vector3 p = new Vector3(Hollow.x + Mathf.Cos(rad) * r, 0, Hollow.y + Mathf.Sin(rad) * r); p.y = Height(p.x, p.z);
+                float size = 1.6f + (float)rng.NextDouble() * 2;
+                WorldKit.Mesh("Hollow boulder", WorldKit.Rock(300 + i, .3f, .25f), rock, g, p + Vector3.down * size * .2f, Quaternion.Euler(0, deg, 0), new Vector3(size, size * .8f, size));
+            }
+            // Leaning, nameless standing stones.
+            for (int i = 0; i < 5; i++)
+            {
+                float rad = (i / 5f * 360f + 36) * Mathf.Deg2Rad; Vector3 p = c + new Vector3(Mathf.Cos(rad), 0, Mathf.Sin(rad)) * 6.2f; p.y = Height(p.x, p.z);
+                WorldKit.StoneBlock("Old stone", g, p + Vector3.up * 1.1f, Quaternion.Euler(-9 + i * 4, rad * Mathf.Rad2Deg, 7 - i * 3), new Vector3(.9f, 2.6f, .6f), rock, i + 60, true, .18f, .1f);
+            }
+            // Pale glowing mushrooms: in the hollow, and a sparse few towards it from the Moonwell.
+            var shroom = WorldKit.Glowing("Ghost mushroom", new Color(.3f, .45f, .55f), .45f);
+            var cap = Resources.GetBuiltinResource<Mesh>("New-Sphere.fbx");
+            void Cluster(Vector3 at, int count, float spread)
+            {
+                for (int k = 0; k < count; k++)
+                {
+                    Vector3 p = at + new Vector3((float)rng.NextDouble() - .5f, 0, (float)rng.NextDouble() - .5f) * spread; p.y = Height(p.x, p.z);
+                    float s = .12f + (float)rng.NextDouble() * .18f;
+                    WorldKit.Mesh("Mushroom", cap, shroom, g, p + Vector3.up * s * .25f, Quaternion.identity, new Vector3(s, s * .45f, s), false);
+                }
+            }
+            for (int i = 0; i < 9; i++) { float rad = i * 40 * Mathf.Deg2Rad; Cluster(c + new Vector3(Mathf.Cos(rad), 0, Mathf.Sin(rad)) * (3 + i % 3 * 2.5f), 5, 1.2f); }
+            Vector2 from = Moonwell + new Vector2(10, -6), to = Hollow + new Vector2(-14, 0);
+            for (int i = 0; i < 7; i++)
+            {
+                Vector2 q = Vector2.Lerp(from, to, i / 6f) + new Vector2((float)rng.NextDouble() - .5f, (float)rng.NextDouble() - .5f) * 8;
+                if (!Clear(q.x, q.y)) continue;
+                Cluster(new Vector3(q.x, 0, q.y), 3, 1f);
+            }
+            WorldKit.PointLight("Mushroom glow", g, c + Vector3.up * .6f, new Color(.5f, .75f, 1f), 1.4f, 9);
+            // A faint cold beam: from afar it is only a pale smear in the fog.
+            var beam = new GameObject("Moonbeam").AddComponent<Light>(); beam.transform.SetParent(g, false);
+            beam.type = LightType.Spot; beam.transform.position = c + Vector3.up * 26; beam.transform.rotation = Quaternion.Euler(90, 0, 0);
+            beam.spotAngle = 30; beam.range = 40; beam.intensity = 95; beam.color = new Color(.6f, .72f, 1f); beam.shadows = LightShadows.Soft;
+            WorldKit.Fireflies(fx, c + Vector3.up * 2f, new Vector3(20, 3, 20), new Color(.6f, .8f, 1f), 30);
+            WorldKit.Mist(fx, c + Vector3.up * .6f, new Vector3(22, .8f, 22), new Color(.45f, .55f, .62f, .2f), 6, 24);
+
+            // The crystal rests on a root-wrapped stump, hidden until the sanctuary verse is read.
+            var shrineGo = WorldKit.Group("Crystal shrine", gameplay); shrineGo.position = c + Vector3.up * 1.4f;
+            WorldKit.Mesh("Stump", WorldKit.Column(.75f, 1.1f, 9, true, 8), bark, g, c + Vector3.up * .45f, Quaternion.identity, Vector3.one, true, true);
+            var crystalT = WorldKit.Group("Crystal", shrineGo); crystalT.localPosition = new Vector3(0, .9f, 0);
+            var color = Levels.All[0].Accent;
+            var cmat = WorldKit.CrystalMaterial("Crystal of Verdant Light", color);
+            WorldKit.Mesh("Crystal body", WorldKit.CrystalMesh(.28f, 1.4f), cmat, crystalT, crystalT.position, Quaternion.identity, Vector3.one, false);
+            WorldKit.Mesh("Crystal shard", WorldKit.CrystalMesh(.12f, .6f), cmat, crystalT, crystalT.position + new Vector3(.3f, -.3f, .05f), Quaternion.Euler(0, 0, -25), Vector3.one, false);
+            WorldKit.Mesh("Crystal shard", WorldKit.CrystalMesh(.1f, .5f), cmat, crystalT, crystalT.position + new Vector3(-.26f, -.35f, -.1f), Quaternion.Euler(10, 0, 30), Vector3.one, false);
+            var shrine = shrineGo.gameObject.AddComponent<CrystalShrine>();
+            shrine.crystal = crystalT; shrine.color = color;
+            shrine.crystalLight = WorldKit.PointLight("Crystal light", shrineGo, crystalT.position + Vector3.up * .5f, color, 3, 14, true);
+            var col2 = shrineGo.gameObject.AddComponent<SphereCollider>(); col2.isTrigger = true; col2.radius = 2.5f;
+            return shrine;
         }
 
         // ---------------- rocks & logs ----------------
         static void ScatterRocks(Transform world, Material rock, Random rng)
         {
             var g = WorldKit.Group("Rocks", world);
-            for (int i = 0; i < 260; i++)
+            for (int i = 0; i < 420; i++)
             {
                 float a = (float)rng.NextDouble() * Mathf.PI * 2, e = Mathf.Sqrt((float)rng.NextDouble()) * 1.08f;
                 float x = Mathf.Cos(a) * 120 * e, z = 12 + Mathf.Sin(a) * 150 * e;
@@ -409,7 +668,7 @@ namespace LostKingdom.EditorTools
         static void FallenLogs(Transform world, Material bark, Random rng)
         {
             var g = WorldKit.Group("Fallen logs", world);
-            for (int i = 0; i < 26; i++)
+            for (int i = 0; i < 40; i++)
             {
                 float a = (float)rng.NextDouble() * Mathf.PI * 2, e = .2f + (float)rng.NextDouble() * .75f;
                 float x = Mathf.Cos(a) * 120 * e, z = 12 + Mathf.Sin(a) * 150 * e;
@@ -600,7 +859,7 @@ namespace LostKingdom.EditorTools
         }
 
         // ---------------- sanctuary ----------------
-        static CrystalShrine BuildSanctuary(Transform world, Material moss, Material blocks, Transform fx)
+        static void BuildSanctuary(Transform world, Transform gameplay, Material moss, Material blocks, Transform fx, CrystalShrine crystalShrine)
         {
             var g = WorldKit.Group("Verdant Sanctuary", world);
             Vector3 c = new Vector3(Sanctuary.x, Height(Sanctuary.x, Sanctuary.y), Sanctuary.y);
@@ -618,28 +877,26 @@ namespace LostKingdom.EditorTools
                 float a = (i + .5f) / 8 * Mathf.PI * 2; Vector3 p = c + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 11; p.y = Height(p.x, p.z) - .2f;
                 WorldKit.Mesh("Sanctuary column", WorldKit.Column(.55f, i % 3 == 0 ? 7 : 3.5f + i * .4f, 12, i % 3 != 0, 20 + i), moss, g, p, Quaternion.identity, Vector3.one, true, true);
             }
-            var shrineGo = WorldKit.Group("Crystal shrine", g); shrineGo.position = c + Vector3.up * 1.4f;
-            var pedestal = WorldKit.Mesh("Pedestal", WorldKit.Column(.6f, 1f, 8, false, 3), blocks, shrineGo, c + Vector3.up * 1.0f, Quaternion.identity, Vector3.one, true, true);
-            var crystalT = WorldKit.Group("Crystal", shrineGo); crystalT.localPosition = new Vector3(0, .9f, 0);
-            var color = Levels.All[0].Accent;
-            var cmat = WorldKit.CrystalMaterial("Crystal of Verdant Light", color);
-            WorldKit.Mesh("Crystal body", WorldKit.CrystalMesh(.28f, 1.4f), cmat, crystalT, crystalT.position, Quaternion.identity, Vector3.one, false);
-            WorldKit.Mesh("Crystal shard", WorldKit.CrystalMesh(.12f, .6f), cmat, crystalT, crystalT.position + new Vector3(.3f, -.3f, .05f), Quaternion.Euler(0, 0, -25), Vector3.one, false);
-            WorldKit.Mesh("Crystal shard", WorldKit.CrystalMesh(.1f, .5f), cmat, crystalT, crystalT.position + new Vector3(-.26f, -.35f, -.1f), Quaternion.Euler(10, 0, 30), Vector3.one, false);
-            var shrine = shrineGo.gameObject.AddComponent<CrystalShrine>();
-            shrine.crystal = crystalT; shrine.color = color;
-            shrine.crystalLight = WorldKit.PointLight("Crystal light", shrineGo, crystalT.position + Vector3.up * .5f, color, 3, 14, true);
-            var col = shrineGo.gameObject.AddComponent<SphereCollider>(); col.isTrigger = true; col.radius = 2.5f;
+            // The pedestal is empty: the crystal fled. A verse on the old tablet tells where.
+            WorldKit.Mesh("Empty pedestal", WorldKit.Column(.6f, 1f, 8, true, 3), blocks, g, c + Vector3.up * 1.0f, Quaternion.identity, Vector3.one, true, true);
+            var tablet = WorldKit.StoneBlock("Verse tablet", gameplay, c + new Vector3(0, 1.75f, .9f), Quaternion.Euler(-14, 180, 0), new Vector3(1.4f, 1.1f, .3f), moss, 7, true, .12f, .05f);
+            Vector3 face = tablet.transform.rotation * Vector3.back;
+            var decal = WorldKit.Decal("Verse carving", WorldKit.GlyphDecal("Carving Moon verse", Glyph.Moon, new Color(.5f, .9f, 1f) * .6f), tablet.transform, tablet.transform.position + face * .17f, Quaternion.LookRotation(-face), .9f);
+            var verse = tablet.AddComponent<Inscription>();
+            verse.inscriptionId = "hollow-verse"; verse.glyph = Glyph.Moon; verse.carving = decal.GetComponent<Renderer>();
+            verse.verse = "The light was not kept here. It fled past the moon's still water, east into the deadwood, to the hollow where the old trees kneel.";
+            verse.objective = "Find the hollow where the old trees kneel, somewhere east of the Moonwell";
+            verse.targets = new MonoBehaviour[] { crystalShrine };
+            var tabletCol = tablet.AddComponent<SphereCollider>(); tabletCol.isTrigger = true; tabletCol.radius = 2.2f;
             var shaft = new GameObject("Light shaft").AddComponent<Light>(); shaft.transform.SetParent(g, false);
             shaft.type = LightType.Spot; shaft.transform.position = c + Vector3.up * 30; shaft.transform.rotation = Quaternion.Euler(90, 0, 0);
-            shaft.spotAngle = 22; shaft.range = 45; shaft.intensity = 380; shaft.color = new Color(1, .95f, .8f); shaft.shadows = LightShadows.Soft;
-            WorldKit.Fireflies(fx, c + Vector3.up * 2.5f, new Vector3(30, 4, 30), new Color(.6f, 1f, .7f), 50);
-            WorldKit.DustMotes(fx, c + Vector3.up * 6, new Vector3(6, 12, 6), new Color(1f, .95f, .8f, .8f), 120);
-            return shrine;
+            shaft.spotAngle = 24; shaft.range = 45; shaft.intensity = 140; shaft.color = new Color(.62f, .72f, .95f); shaft.shadows = LightShadows.Soft;
+            WorldKit.Fireflies(fx, c + Vector3.up * 2.5f, new Vector3(30, 4, 30), new Color(.6f, .75f, 1f), 30);
+            WorldKit.DustMotes(fx, c + Vector3.up * 6, new Vector3(6, 12, 6), new Color(.75f, .85f, 1f, .5f), 80);
         }
 
         // ---------------- puzzle ----------------
-        static SequencePuzzle BuildStoneCircle(Transform gameplay, Transform world, Material rock, AncientGate gate, CrystalShrine shrine)
+        static SequencePuzzle BuildStoneCircle(Transform gameplay, Transform world, Material rock, AncientGate gate)
         {
             var g = WorldKit.Group("Circle of Stones", world);
             Vector3 c = new Vector3(Circle.x, Height(Circle.x, Circle.y), Circle.y);
@@ -668,9 +925,9 @@ namespace LostKingdom.EditorTools
             }
             WorldKit.Mesh("Altar stone", WorldKit.Rock(55, .12f, .5f), rock, g, c + Vector3.up * .2f, Quaternion.identity, new Vector3(2.4f, .9f, 2.4f));
             puzzle.solution = new[] { nodes[Glyph.Leaf], nodes[Glyph.Water], nodes[Glyph.Moon], nodes[Glyph.Sun] };
-            puzzle.onSolved = new MonoBehaviour[] { gate, shrine };
+            puzzle.onSolved = new MonoBehaviour[] { gate };
             puzzle.focusPoint = WorldKit.Group("Gate focus", gameplay); puzzle.focusPoint.position = new Vector3(0, 8, 99);
-            puzzle.solvedObjective = "Pass through the open gate and claim the Crystal of Verdant Light";
+            puzzle.solvedObjective = "The gate is open. Seek what the sanctuary beyond still keeps";
             puzzle.solvedNotice = "The seal on the ancient gate is broken";
             return puzzle;
         }

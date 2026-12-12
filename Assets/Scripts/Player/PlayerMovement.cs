@@ -34,7 +34,7 @@ namespace LostKingdom
 
         CharacterController controller;
         Vector3 planar, knockback;
-        float vertical, coyote, buffer, stepClock, busyUntil, invulnerableUntil, airTime;
+        float vertical, coyote, buffer, busyUntil, invulnerableUntil, airTime;
         bool wasGrounded = true;
         Transform platform; Vector3 platformLocalPos; Quaternion platformLastRot;
 
@@ -110,11 +110,6 @@ namespace LostKingdom
                 AudioDirector.Instance?.PlayAt(Sfx.Land, transform.position, Mathf.Clamp01(.3f + impact * .05f));
                 if (impact > 9 && game && game.cameraRig) game.cameraRig.AddShake(.06f, .15f);
             }
-            if (grounded && planar.magnitude > .8f)
-            {
-                stepClock += dt * planar.magnitude;
-                if (stepClock >= 2.1f) { stepClock = 0; Footstep(); }
-            }
             wasGrounded = grounded;
 
             if (animator)
@@ -155,14 +150,6 @@ namespace LostKingdom
         void LateUpdate()
         {
             if (platform) { platformLocalPos = platform.InverseTransformPoint(transform.position); platformLastRot = platform.rotation; }
-        }
-
-        void Footstep()
-        {
-            if (!Physics.Raycast(transform.position + Vector3.up * .3f, Vector3.down, out var hit, 1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
-            string n = (hit.collider.sharedMaterial ? hit.collider.sharedMaterial.name : hit.collider.name).ToLowerInvariant();
-            bool stone = n.Contains("stone") || n.Contains("rock") || n.Contains("ledge") || n.Contains("plate") || n.Contains("floor") || n.Contains("stair") || n.Contains("bridge") || n.Contains("platform");
-            AudioDirector.Instance?.PlayAt(stone ? Sfx.FootstepStone : Sfx.Footstep, hit.point, stone ? .32f : .4f, Random.Range(.88f, 1.12f), 18);
         }
 
         void OnControllerColliderHit(ControllerColliderHit hit)

@@ -4,7 +4,7 @@ namespace LostKingdom
 {
     /// <summary>
     /// Orbiting third-person camera: mouse/stick look with sensitivity and invert settings, scroll zoom,
-    /// collision against level geometry, gentle auto-follow when the player runs, shake, and a focus mode
+    /// collision against level geometry, optional gentle auto-follow when the player runs, shake, and a focus mode
     /// used by short in-game cinematics (crystal collection, mechanisms opening).
     /// </summary>
     public class ThirdPersonCamera : MonoBehaviour
@@ -14,6 +14,8 @@ namespace LostKingdom
         public float pivotHeight = 1.55f, shoulderOffset = .35f;
         public float minPitch = -25f, maxPitch = 68f;
         public LayerMask collisionMask = ~(1 << 2);
+        [Tooltip("Drift behind the player while running without mouse input. Off: the view turns only with the mouse or stick.")]
+        public bool autoFollow = true;
 
         float yaw, pitch = 16f, currentDistance, idleTime;
         float shakeUntil, shakeStrength;
@@ -62,7 +64,7 @@ namespace LostKingdom
                 // When the player moves without touching the camera, drift gently behind them.
                 idleTime = look.sqrMagnitude > .01f ? 0 : idleTime + dt;
                 var mover = target.GetComponent<PlayerMovement>();
-                if (mover && idleTime > 1.2f && mover.Velocity.sqrMagnitude > 4)
+                if (autoFollow && mover && idleTime > 1.2f && mover.Velocity.sqrMagnitude > 4)
                 {
                     float behind = Mathf.Atan2(mover.Velocity.x, mover.Velocity.z) * Mathf.Rad2Deg;
                     yaw = Mathf.LerpAngle(yaw, behind, 1 - Mathf.Exp(-.9f * dt));
