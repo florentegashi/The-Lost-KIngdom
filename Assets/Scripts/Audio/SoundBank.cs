@@ -6,7 +6,7 @@ namespace LostKingdom
     public enum Sfx
     {
         UIHover, UIClick, MapOpen, MapClose, Notify, Discover, CrystalCollect, RuneActivate, RuneWrong, PuzzleSolved,
-        PlateDown, StoneGrind, Footstep, FootstepStone, Jump, Land, Hurt, TrapWhoosh, MechanismClunk, Whoosh, CurseBoom, Shimmer
+        PlateDown, StoneGrind, Footstep, FootstepStone, Jump, Land, Hurt, TrapWhoosh, MechanismClunk, Whoosh, CurseBoom, Shimmer, CrowCaw, BatScreech
     }
     public enum Music { None, Menu, Forest, Cave, Temple, Victory }
     public enum Ambience { None, Night, Forest, Cave, Temple }
@@ -42,9 +42,54 @@ namespace LostKingdom
                 case Sfx.MapOpen: return Paper(r, rng, .5f);
                 case Sfx.MapClose: return Paper(r, rng, .35f);
                 case Sfx.CurseBoom: return Tone(r, 5f, (b) => { var brown = new Synth.Brown(); for (int i = 0; i < b.Length; i++) { float t = i / (float)r; b[i] += (brown.Next(rng) * .8f + Synth.Sin(Synth.TAU * (48 - t * 6) * t) * .9f) * Synth.Exp(-t * .9f) * Math.Min(1, t * 30); } for (int i = 0; i < b.Length; i++) { float t = i / (float)r; b[i] += Synth.Sin(Synth.TAU * 311 * t) * Synth.Sin(Synth.TAU * 2.3f * t) * Synth.Exp(-t * .7f) * .12f; } Synth.Reverb(b, r, .95f, .25f, .6f); });
+                case Sfx.CrowCaw: return Caw(r, rng);
+                case Sfx.BatScreech: return Screech(r, rng);
                 case Sfx.Shimmer: return Tone(r, 3f, (b) => { for (int i = 0; i < 14; i++) Synth.Bell(b, r, (int)(r * rng.Range(0, 1.4f)), Synth.MidiToHz(84 + new[] { 0, 2, 4, 7, 9, 12 }[rng.Int(6)]), .08f, .8f); Synth.Reverb(b, r, .9f, .2f, .6f); });
             }
             return new float[1];
+        }
+
+/// <summary>A harsh two-call crow "kraa-kraa": a raspy buzz through nasal formants, falling in pitch.</summary>
+        static float[] Caw(int r, Rng rng)
+        {
+            return Tone(r, 1.25f, (b) =>
+            {
+                var f1 = Synth.Biquad.BandPass(1100, 2.2f, r); var f2 = Synth.Biquad.BandPass(2300, 3f, r); var f3 = Synth.Biquad.BandPass(650, 2f, r);
+                for (int call = 0; call < 2; call++)
+                {
+                    int start = (int)(r * call * .5f); float len = .36f - call * .03f, ph = 0;
+                    for (int i = 0; i < (int)(r * len) && start + i < b.Length; i++)
+                    {
+                        float t = i / (float)r, u = t / len;
+                        float f = 520 - 160 * u + 25 * Synth.Sin(Synth.TAU * 38 * t);
+                        ph += f / r; float saw = (ph % 1f) * 2 - 1;
+                        float src = saw * .8f + rng.Signed() * .35f * (1 + (float)Math.Sin(Synth.TAU * 70 * t));
+                        float env = Math.Min(1, t * 60) * (float)Math.Pow(1 - u, .6f);
+                        b[start + i] += (f1.Process(src) * 1.2f + f2.Process(src) * .7f + f3.Process(src) * .6f) * env;
+                    }
+                }
+                Synth.Reverb(b, r, .55f, .45f, .3f);
+            });
+        }
+
+        /// <summary>A shrill bat chitter: fast, high, sweeping clicks.</summary>
+        static float[] Screech(int r, Rng rng)
+        {
+            return Tone(r, .9f, (b) =>
+            {
+                for (int k = 0; k < 9; k++)
+                {
+                    int start = (int)(r * (k * .075f + rng.Range(0, .02f))); float len = .045f + rng.Range(0, .02f), ph = 0, top = rng.Range(3800, 5200);
+                    for (int i = 0; i < (int)(r * len) && start + i < b.Length; i++)
+                    {
+                        float t = i / (float)r, u = t / len;
+                        ph += (top - 2200 * u) / r;
+                        b[start + i] += Synth.Sin(Synth.TAU * ph) * Synth.Sin((float)Math.PI * u) * (1 - k * .06f);
+                    }
+                }
+                for (int i = 0; i < b.Length; i++) { float t = i / (float)r; b[i] += Synth.Sin(Synth.TAU * (2400 + 900 * Synth.Sin(Synth.TAU * 9 * t)) * t) * Synth.Exp(-t * 4) * .25f; }
+                Synth.Reverb(b, r, .4f, .5f, .25f);
+            });
         }
 
         static float[] Tone(int rate, float seconds, Action<float[]> fill)

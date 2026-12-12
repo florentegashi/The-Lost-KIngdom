@@ -14,8 +14,8 @@ namespace LostKingdom
     public sealed class GameUI : MonoBehaviour
     {
         GameManager game;
-        CanvasGroup hud, pause, death, crystalCard, clueCard, banner, objectiveGroup, promptGroup;
-        TMP_Text objectiveText, promptText, bannerTitle, bannerSub, crystalTitle, crystalSub, clueVerse, clueHeading;
+        CanvasGroup gameOver, hud, pause, death, crystalCard, clueCard, banner, objectiveGroup, promptGroup;
+        TMP_Text livesText, deathSub, objectiveText, promptText, bannerTitle, bannerSub, crystalTitle, crystalSub, clueVerse, clueHeading;
         Image clueGlyph; RectTransform clueNotches, toastColumn;
         Image[] crystalIcons, healthIcons;
         GameObject pauseButtons, settingsPanel;
@@ -60,6 +60,7 @@ namespace LostKingdom
             BuildClue(root);
             BuildCrystalCard(root);
             BuildDeath(root);
+            BuildGameOver(root);
             map = ParchmentMap.Create(root, game);
             BuildPause(root);
         }
@@ -106,6 +107,9 @@ namespace LostKingdom
                 UIKit.PlacePivot(img.rectTransform, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(i * 38, 0), new Vector2(26, 26));
                 healthIcons[i] = img;
             }
+            livesText = UIKit.Text(rt, "", 20, UIKit.TextDim, TextAlignmentOptions.Left, UIKit.TitleFont);
+            UIKit.PlacePivot(livesText.rectTransform, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(130, 0), new Vector2(200, 30));
+            livesText.characterSpacing = 4;
         }
 
         void BuildMapButton(Transform parent)
@@ -189,9 +193,26 @@ namespace LostKingdom
             var t = UIKit.Text(rt, "YOU HAVE FALLEN", 60, new Color(.92f, .78f, .7f), TextAlignmentOptions.Center, UIKit.TitleFont);
             t.characterSpacing = 14;
             UIKit.Place(t.rectTransform, new Vector2(.5f, .55f), Vector2.zero, new Vector2(1400, 90));
-            var s = UIKit.Text(rt, "The light carries you back to your last resting place", 26, UIKit.TextDim, TextAlignmentOptions.Center);
+            var s = deathSub = UIKit.Text(rt, "The light carries you back to your last resting place", 26, UIKit.TextDim, TextAlignmentOptions.Center);
             s.fontStyle = FontStyles.Italic;
             UIKit.Place(s.rectTransform, new Vector2(.5f, .55f), new Vector2(0, -70), new Vector2(1200, 40));
+        }
+
+        void BuildGameOver(Transform root)
+        {
+            gameOver = Group(root, "Game over", false);
+            var rt = (RectTransform)gameOver.transform;
+            var shade = UIKit.Image(rt, null, new Color(.04f, 0, .01f, .9f), "Shade"); UIKit.Stretch(shade.rectTransform, rt); shade.raycastTarget = true;
+            var t = UIKit.Text(rt, "GAME OVER", 76, new Color(.9f, .55f, .45f), TextAlignmentOptions.Center, UIKit.TitleFont);
+            t.characterSpacing = 18;
+            UIKit.Place(t.rectTransform, new Vector2(.5f, .6f), Vector2.zero, new Vector2(1400, 110));
+            var sub = UIKit.Text(rt, "The curse has claimed your last light.", 28, UIKit.TextDim, TextAlignmentOptions.Center);
+            sub.fontStyle = FontStyles.Italic;
+            UIKit.Place(sub.rectTransform, new Vector2(.5f, .6f), new Vector2(0, -80), new Vector2(1200, 44));
+            var again = UIKit.Button(rt, "Try again", () => game.RestartLevel(), new Vector2(300, 62), true);
+            UIKit.Place((RectTransform)again.transform, new Vector2(.5f, .4f), new Vector2(-165, 0), new Vector2(300, 62));
+            var menu = UIKit.Button(rt, "Main menu", () => game.ReturnToMenu(), new Vector2(300, 62));
+            UIKit.Place((RectTransform)menu.transform, new Vector2(.5f, .4f), new Vector2(165, 0), new Vector2(300, 62));
         }
 
         void BuildPause(Transform root)
@@ -263,6 +284,16 @@ namespace LostKingdom
             lastPrompt = text;
             if (text.Length > 0) promptText.text = text;
             StartCoroutine(Fade(promptGroup, text.Length > 0 ? 1 : 0, .15f));
+        }
+
+        public void SetLives(int lives) { livesText.text = "LIVES  " + Mathf.Max(0, lives); }
+
+        public void ShowDeathMessage(int livesLeft) => deathSub.text = livesLeft == 1 ? "One life left. The light carries you back to your last resting place" : livesLeft + " lives left. The light carries you back to your last resting place";
+
+        public void ShowGameOver(bool visible)
+        {
+            SetGroup(gameOver, visible);
+            if (visible) { var first = gameOver.GetComponentInChildren<Button>(); if (first) first.Select(); }
         }
 
         public void SetHealth(int health, int max)

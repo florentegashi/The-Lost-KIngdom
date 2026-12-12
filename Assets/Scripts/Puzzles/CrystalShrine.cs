@@ -10,12 +10,15 @@ namespace LostKingdom
         public Light crystalLight;
         public Color color = new Color(.5f, 1f, .7f);
         public bool startRevealed;
+        [Tooltip("Creatures that must all fall before the crystal can be taken.")]
+        public Creature[] guardians = new Creature[0];
+        public bool GuardiansDefeated { get { foreach (var g in guardians) if (g && g.Alive) return false; return true; } }
         public float hiddenDepth = 2.2f, hoverHeight = 1.35f;
 
         bool revealed, taken; Vector3 restPos; ParticleSystem aura;
 
         public override string Prompt => "Take the " + (Levels.Current != null ? Levels.Current.CrystalName : "crystal");
-        public override bool Available => revealed && !taken;
+        public override bool Available => revealed && !taken && GuardiansDefeated;
         public override bool Gesture => false;
 
         void Start()

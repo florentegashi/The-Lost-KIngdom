@@ -119,6 +119,7 @@ namespace LostKingdom.EditorTools
             gm.transform.SetParent(gameplay, true);
 
             levelMap.illustration = WorldKit.BakeMap(Scene, levelMap.worldMin, levelMap.worldMax, terrain, -100, 1536);
+            CreatureKit.Flock(WorldKit.Group("Creatures (roaming)"), new Vector3(2, 0, -48), 0, 2, 10f);
             WorldKit.SaveScene(Scene);
             Debug.Log("LKTEST temple built");
         }
@@ -379,6 +380,8 @@ namespace LostKingdom.EditorTools
             shrine.crystal = crystalT; shrine.color = accent;
             shrine.crystalLight = WorldKit.PointLight("Crystal light", shrineGo, crystalT.position + Vector3.up * .5f, accent, 8, 18, true);
             var scol = shrineGo.gameObject.AddComponent<SphereCollider>(); scol.isTrigger = true; scol.radius = 2.5f;
+            // Black crows nest on the throne of the kings and defend the crystal.
+            CreatureKit.Guardians(play, dais, 0, 3, shrine, 7f);
             var shaft = new GameObject("Dawn shaft").AddComponent<Light>(); shaft.transform.SetParent(g, false);
             shaft.type = LightType.Spot; shaft.transform.position = dais + Vector3.up * 24; shaft.transform.rotation = Quaternion.Euler(90, 0, 0);
             shaft.spotAngle = 26; shaft.range = 34; shaft.intensity = 300; shaft.color = new Color(1f, .85f, .6f); shaft.shadows = LightShadows.Soft;

@@ -11,13 +11,16 @@ namespace LostKingdom
     [DefaultExecutionOrder(-50)]
     public sealed class GameManager : MonoBehaviour
     {
-        public enum GameState { Loading, Playing, Paused, Map, Cinematic, Dead, Complete }
+        public enum GameState { Loading, Playing, Paused, Map, Cinematic, Dead, Complete, GameOver }
 
         public static GameManager Instance { get; private set; }
 
         public PlayerMovement player;
         public ThirdPersonCamera cameraRig;
         public Transform spawnPoint;
+        [Tooltip("Defeats allowed in this level before the game is over.")]
+        [Min(1)] public int startingLives = 3;
+        public int Lives { get; private set; }
         public Music music = Music.Forest;
         public Ambience ambience = Ambience.Forest;
         [TextArea] public string openingObjective = "Explore.";
@@ -56,6 +59,7 @@ namespace LostKingdom
             AudioDirector.Instance.PlayMusic(music, 4);
             AudioDirector.Instance.PlayAmbience(ambience, 3);
             SetObjective(openingObjective, false);
+            Lives = startingLives; ui.SetLives(Lives);
             ui.SetHealth(player ? player.Health : 3, player ? player.maxHealth : 3);
             ui.RefreshCrystals();
             State = GameState.Playing;
@@ -163,7 +167,13 @@ namespace LostKingdom
         IEnumerator Respawn(bool died)
         {
             State = GameState.Dead;
-            if (died) { ui.ShowDeath(true); yield return new WaitForSeconds(2.2f); }
+            if (died)
+            {
+                Lives--; ui.SetLives(Lives);
+                if (Lives <= 0) { yield return GameOver(); yield break; }
+                ui.ShowDeathMessage(Lives);
+                ui.ShowDeath(true); yield return new WaitForSeconds(2.2f);
+            }
             yield return SceneFlow.FadeTo(1, .5f);
             // A fall costs a heart; only a full defeat restores health.
             if (died) player.Heal();
@@ -176,6 +186,15 @@ namespace LostKingdom
             yield return new WaitForSeconds(.25f);
             State = GameState.Playing;
             yield return SceneFlow.FadeTo(0, .7f);
+        }
+
+        IEnumerator GameOver()
+        {
+            State = GameState.GameOver;
+            ui.ShowHUD(false); ui.SetPrompt("");
+            AudioDirector.Instance.Play(Sfx.CurseBoom, .8f);
+            yield return new WaitForSeconds(1.6f);
+            ui.ShowGameOver(true);
         }
 
         // ---------------- crystal & level completion ----------------

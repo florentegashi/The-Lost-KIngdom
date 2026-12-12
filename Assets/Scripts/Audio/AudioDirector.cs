@@ -40,7 +40,7 @@ namespace LostKingdom
             for (int i = 0; i < 12; i++) pool.Add(Source("Sfx " + i));
             GameSettings.Apply();
             // Warm up the most common effects so the first click or footstep is not silent.
-            foreach (var s in new[] { Sfx.UIHover, Sfx.UIClick, Sfx.Footstep, Sfx.Jump, Sfx.Land, Sfx.Notify }) Request(s);
+            foreach (var s in new[] { Sfx.UIHover, Sfx.UIClick, Sfx.Jump, Sfx.Land, Sfx.Notify, Sfx.Hurt, Sfx.Whoosh, Sfx.CrowCaw, Sfx.BatScreech }) Request(s);
         }
 
         AudioSource Source(string name)

@@ -80,3 +80,35 @@ Four carvings in the Old Grove, Veil Falls, the Moonwell and the Mossy Ruins eac
 - `Scripts/Player/PlayerMovement.cs`: footstep sounds removed (all levels).
 - `Editor/WorldKit.cs`: `ParticlePrefix`, so the forest's particle materials don't recolour other levels. `SaveMesh` is now public.
 - `Scripts/Testing/PlaythroughDriver.cs`: new checks for the camera (no drift while running or stopped, mouse turns it), the hidden crystal, the verse and the hollow.
+
+## Levels menu, losing, creatures and forest hazards
+
+- **Levels menu** (`UI/MainMenuController.cs`, `Core/GameProgress.cs`): a new **Levels** button on the title screen opens a chapter select. At first only Level 1 is open. Level 2 opens after the forest crystal, and Level 3 after the cave crystal. Unlocks are saved and stay open after a new game. Playing a level from this menu replays it from its beginning.
+- **Losing** (`Core/GameManager.cs`, `UI/GameUI.cs`): each level gives 3 lives, shown as "LIVES" next to the hearts. Losing all hearts costs a life and returns you to the last resting place. Losing the last life shows a **Game Over** screen with *Try again* (restarts the level) and *Main menu*.
+- **Combat** (`Player/PlayerCombat.cs`, `Player/DemoInput.cs`, `Editor/AdventurerBuilder.cs`): the adventurer now carries a sword. **Left mouse, F, or the gamepad north button / right trigger** swings it with the Sword_Attack animation, and the swing turns towards the nearest creature.
+- **Creatures** (`World/Creature.cs`, `Editor/CreatureKit.cs`): cursed bats (1 hit) and black crows (2 hits) circle their roosts, dive at the adventurer, strike, then climb away. Each crystal now has guardians, which must all fall before it can be taken (`Puzzles/CrystalShrine.cs`):
+  - forest: 2 bats and 2 crows at the Kneeling Hollow
+  - cave: 3 bats over the crystal island
+  - temple: 3 crows at the throne
+
+  More creatures roost along the way: bats at the Old Grove and in the Hall of Weights, crows at the Mossy Ruins and in the Court of the Sun.
+- **Forest hazards and plants** (`Editor/ForestBuilder.cs`): 27 patches of red, glowing **poisonous mushrooms** whose purple spores hurt the adventurer, a fern ground layer, young spruce and aspen saplings, and thorny brambles.
+- Play-through test: 79 of 79 checks pass, with 0 console errors. It now covers the Levels lock and unlock, lives and Game Over, Try again, fighting the guardians in all three levels, and starting Level 2 from the Levels menu.
+
+## Crystal behind the gate, opening gate, solid trees, creature calls, crystal map markers
+
+- **Crystal at the end of Level 1** (`Editor/ForestBuilder.cs`): the Crystal of Verdant Light is back on the sanctuary pedestal behind the ancient gate. Solving the Circle of Stones opens the gate and raises the crystal. Its guardians (2 bats and 2 crows) now circle the sanctuary. The verse tablet that sent the player to the Kneeling Hollow was removed. The hollow stays as a secret glade.
+- **The gate opens visibly**: the gate leaves had been marked static, so static batching froze them while their colliders moved. They are no longer static, so both leaves swing open over 5 seconds with dust and a grinding sound while the camera watches.
+- **Solid trees**: each tree's trunk collider is now measured from its real trunk, including the root flare (for example, the oaks went from 0.52 m to 1.3–1.6 m). The adventurer can no longer walk into the side of a tree. Dead trees and the kneeling trees get the same treatment.
+- **Creature warnings** (`Audio/SoundBank.cs`, `World/Creature.cs`): crows give a harsh "kraa-kraa" call and bats a shrill screech when the adventurer comes near and again when they close in, so the player can get the sword ready. The sounds are generated in the background ahead of time.
+- **Crystals on the map** (`UI/ParchmentMap.cs`): crystal markers use the level's colour, with a glowing halo, a ring that pulses outward and a bold label. They are always drawn above the fog of unexplored areas, and the forest crystal is shown from the start.
+- Play-through: 86 of 86 checks pass, with 0 console errors. New checks cover the gate leaves visibly swinging, walking through the open gate, the crystal resting behind the gate, trees stopping the adventurer, and creatures calling out. The sliding slab check now compares the adventurer's movement with the slab's own movement.
+
+## Old carvings stand out on the map
+
+- `UI/ParchmentMap.cs`: every old carving (the forest's carved slabs, and the temple's murals) is drawn at its exact spot. It appears as a **sealed letter** with a red wax seal, a pulsing amber glow and an "OLD CARVING" label. Once read, the letter opens to show the copied glyph, its order notches and "CARVING n".
+  - Carving markers are always drawn above the fog of unexplored areas.
+  - The vague "old carvings?" circles have been replaced by these letters.
+  - The "Copied carvings" strip is bigger.
+  - The legend explains the sealed letters.
+- Play-through: a new check confirms every carving is marked on the map.

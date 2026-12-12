@@ -12,7 +12,7 @@ namespace LostKingdom
         public sealed class Simulation
         {
             public Vector2 move, look;
-            public bool sprint, jump, interact, map, pause, skip;
+            public bool sprint, jump, interact, map, pause, skip, attack;
         }
 
         /// <summary>When set, replaces device input. Pulse flags (jump, interact, map, pause) are consumed after one read.</summary>
@@ -68,6 +68,11 @@ namespace LostKingdom
             bool requestedKey = key != Key.None && keyboard[key].wasPressedThisFrame;
             return requestedKey || keyboard.eKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame;
         }
+
+        /// <summary>Sword swing: left mouse button, F, or the gamepad north button or right trigger.</summary>
+        public static bool Attack => Simulated != null ? Consume(ref Simulated.attack)
+            : (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && Cursor.lockState == CursorLockMode.Locked) || (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
+              || (Gamepad.current != null && (Gamepad.current.buttonNorth.wasPressedThisFrame || Gamepad.current.rightTrigger.wasPressedThisFrame));
 
         public static bool Map => Simulated != null ? Consume(ref Simulated.map)
             : (Keyboard.current != null && (Keyboard.current.mKey.wasPressedThisFrame || Keyboard.current.tabKey.wasPressedThisFrame)) || (Gamepad.current != null && Gamepad.current.selectButton.wasPressedThisFrame);

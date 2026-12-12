@@ -19,7 +19,7 @@ namespace LostKingdom
 
         Canvas canvas;
         CanvasGroup menuGroup;
-        GameObject settings, credits, confirm, victory;
+        GameObject settings, credits, confirm, victory, levels;
         Button continueButton;
         Vector3 camBase;
         bool idle;
@@ -66,7 +66,7 @@ namespace LostKingdom
             cam.transform.position = Vector3.Lerp(cam.transform.position, camBase + sway, 1 - Mathf.Exp(-.8f * Time.unscaledDeltaTime));
             var look = Quaternion.LookRotation(world.menuLookAt.position + new Vector3(Mathf.Sin(t * .09f) * 6, 0, 0) - cam.transform.position);
             cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, look, 1 - Mathf.Exp(-1.2f * Time.unscaledDeltaTime));
-            if (DemoInput.Pause) { if (settings.activeSelf) CloseOverlay(settings); else if (credits.activeSelf) CloseOverlay(credits); else if (confirm.activeSelf) CloseOverlay(confirm); }
+            if (DemoInput.Pause) { if (settings.activeSelf) CloseOverlay(settings); else if (credits.activeSelf) CloseOverlay(credits); else if (confirm.activeSelf) CloseOverlay(confirm); else if (levels.activeSelf) CloseOverlay(levels); }
         }
 
         // ---------------- UI ----------------
@@ -96,10 +96,11 @@ namespace LostKingdom
             tagline.fontStyle = FontStyles.Italic;
 
             var buttons = UIKit.Rect(menu, "Buttons");
-            UIKit.PlacePivot(buttons, new Vector2(0, 1), new Vector2(0, 1), new Vector2(150, -600), new Vector2(380, 400));
+            UIKit.PlacePivot(buttons, new Vector2(0, 1), new Vector2(0, 1), new Vector2(150, -590), new Vector2(380, 470));
             UIKit.Column(buttons, 14, TextAnchor.UpperLeft);
             continueButton = UIKit.Button(buttons, "Continue", Continue, new Vector2(360, 60), true);
             UIKit.Button(buttons, "New Game", NewGame, new Vector2(360, 60));
+            UIKit.Button(buttons, "Levels", OpenLevels, new Vector2(360, 60));
             UIKit.Button(buttons, "Settings", () => OpenOverlay(settings), new Vector2(360, 60));
             UIKit.Button(buttons, "Credits", () => OpenOverlay(credits), new Vector2(360, 60));
             UIKit.Button(buttons, "Exit", Quit, new Vector2(360, 60));
@@ -119,6 +120,7 @@ namespace LostKingdom
             settings = SettingsView.Build(root, () => CloseOverlay(settings));
             credits = BuildCredits(root);
             confirm = BuildConfirm(root);
+            levels = new GameObject("Levels placeholder"); levels.transform.SetParent(root, false); levels.SetActive(false);
             canvas.gameObject.SetActive(true);
         }
 
@@ -166,6 +168,62 @@ namespace LostKingdom
             UIKit.PlacePivot((RectTransform)no.transform, new Vector2(.5f, 0), new Vector2(0, 0), new Vector2(12, 40), new Vector2(240, 58));
             panel.gameObject.SetActive(false);
             return panel.gameObject;
+        }
+
+        /// <summary>Chapter select. Rebuilt each time it opens so the locks reflect the latest progress.</summary>
+        public void OpenLevels()
+        {
+            if (levels) Destroy(levels);
+            levels = BuildLevels(canvas.transform);
+            OpenOverlay(levels);
+        }
+
+        GameObject BuildLevels(Transform root)
+        {
+            var panel = UIKit.Panel(root, "Levels");
+            UIKit.Place(panel.rectTransform, new Vector2(.5f, .5f), Vector2.zero, new Vector2(1320, 640));
+            var title = UIKit.Text(panel.transform, "LEVELS", 44, UIKit.Gold, TextAlignmentOptions.Center, UIKit.TitleFont);
+            UIKit.PlacePivot(title.rectTransform, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -34), new Vector2(800, 60));
+            title.characterSpacing = 10;
+            for (int i = 0; i < 3; i++)
+            {
+                var level = Levels.All[i]; bool open = GameProgress.IsUnlocked(i); bool done = GameProgress.HasCrystal(i);
+                var card = UIKit.Rect(panel.transform, "Level " + (i + 1));
+                UIKit.Place(card, new Vector2(.5f, .5f), new Vector2((i - 1) * 410, -10), new Vector2(380, 400));
+                var bg = UIKit.Image(card, null, new Color(0, 0, 0, open ? .35f : .55f), "Card"); UIKit.Stretch(bg.rectTransform, card);
+                var icon = UIKit.Image(card, UIKit.CrystalSprite(), open ? level.Accent : new Color(1, 1, 1, .12f), "Crystal");
+                UIKit.PlacePivot(icon.rectTransform, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -26), new Vector2(46, 70));
+                var num = UIKit.Text(card, "LEVEL " + (i + 1), 22, open ? UIKit.GoldDim : UIKit.TextDim, TextAlignmentOptions.Center, UIKit.TitleFont);
+                UIKit.PlacePivot(num.rectTransform, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -110), new Vector2(360, 34));
+                num.characterSpacing = 8;
+                var name = UIKit.Text(card, level.Title, 32, open ? UIKit.Parchment : UIKit.TextDim, TextAlignmentOptions.Center, UIKit.TitleFont);
+                UIKit.PlacePivot(name.rectTransform, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -146), new Vector2(360, 46));
+                string note = done ? "Crystal recovered" : open ? level.Tagline : "Locked: recover the " + Levels.All[i - 1].CrystalName + " first";
+                var sub = UIKit.Text(card, note, 21, UIKit.TextDim, TextAlignmentOptions.Top);
+                sub.fontStyle = FontStyles.Italic;
+                UIKit.PlacePivot(sub.rectTransform, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -204), new Vector2(330, 100));
+                int index = i;
+                var play = UIKit.Button(card, open ? "Play" : "Locked", () => PlayLevel(index), new Vector2(240, 58), open);
+                UIKit.PlacePivot((RectTransform)play.transform, new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 26), new Vector2(240, 58));
+                play.interactable = open;
+            }
+            var back = UIKit.Button(panel.transform, "Back", () => CloseOverlay(panel.gameObject), new Vector2(260, 58));
+            UIKit.PlacePivot((RectTransform)back.transform, new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 28), new Vector2(260, 58));
+            panel.gameObject.SetActive(false);
+            return panel.gameObject;
+        }
+
+        /// <summary>Starts a chapter from the Levels menu. The chapter is replayed from its beginning.</summary>
+        public void PlayLevel(int index)
+        {
+            if (!GameProgress.IsUnlocked(index)) return;
+            if (!GameProgress.HasSave) { bool[] keep = (bool[])GameProgress.Data.crystals.Clone(); GameProgress.NewGame(); for (int i = 0; i < index; i++) if (keep[i]) GameProgress.Data.crystals[i] = true; }
+            var level = Levels.All[index];
+            GameProgress.ResetLevelState(level.Scene);
+            GameProgress.EnterLevel(index);
+            CloseOverlay(levels, false);
+            idle = false; ShowMenu(false);
+            SceneFlow.Load(level.Scene, "Chapter " + level.Numeral + "  ·  " + level.Title, level.Tagline);
         }
 
         void RefreshContinue()

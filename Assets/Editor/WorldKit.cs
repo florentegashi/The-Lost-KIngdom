@@ -969,6 +969,7 @@ namespace LostKingdom.EditorTools
             cc.height = 1.8f; cc.radius = .32f; cc.center = new Vector3(0, .92f, 0); cc.slopeLimit = 46; cc.stepOffset = .4f; cc.skinWidth = .05f;
             var move = player.AddComponent<PlayerMovement>();
             player.AddComponent<PlayerInteraction>();
+            player.AddComponent<PlayerCombat>();
             var model = Prefab(AdventurerBuilder.PrefabPath, player.transform, spawn.position, spawn.rotation);
             var anim = model.GetComponent<Animator>(); anim.applyRootMotion = false; anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             move.animator = anim;

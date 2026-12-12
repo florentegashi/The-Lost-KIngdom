@@ -2,6 +2,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Reflection;
 using UnityEngine;
@@ -31,10 +32,11 @@ namespace LostKingdom.Testing
             Application.logMessageReceived += OnLog;
             sim = new DemoInput.Simulation();
             DemoInput.Simulated = sim;
+            Creature.Passive = true; Creature.LastWarning = null; // creatures only fight during the combat checks
             Directory.CreateDirectory("Logs/Playtest");
         }
 
-        void OnDestroy() { Application.logMessageReceived -= OnLog; DemoInput.Simulated = null; }
+        void OnDestroy() { Application.logMessageReceived -= OnLog; DemoInput.Simulated = null; Creature.Passive = false; }
 
         static void OnLog(string message, string stack, LogType type)
         {
@@ -147,6 +149,14 @@ namespace LostKingdom.Testing
             yield return Wait(3f);
             yield return Shot("01_title");
             var menu = Find<MainMenuController>();
+            Check(GameProgress.IsUnlocked(0) && !GameProgress.IsUnlocked(1) && !GameProgress.IsUnlocked(2), "Levels menu: only Level 1 is open at the start");
+            menu.OpenLevels();
+            yield return Wait(.8f);
+            yield return Shot("01b_levels_menu");
+            var levelsField = typeof(MainMenuController).GetField("levels", BindingFlags.Instance | BindingFlags.NonPublic);
+            var close = typeof(MainMenuController).GetMethod("CloseOverlay", BindingFlags.Instance | BindingFlags.NonPublic);
+            close.Invoke(menu, new object[] { levelsField.GetValue(menu), true });
+            yield return Wait(.5f);
             var begin = typeof(MainMenuController).GetMethod("BeginNewGame", BindingFlags.Instance | BindingFlags.NonPublic);
             Check(begin != null, "title screen exposes the New Game action");
             begin.Invoke(menu, null);
@@ -162,6 +172,22 @@ namespace LostKingdom.Testing
         IEnumerator Forest()
         {
             yield return Shot("10_forest_start");
+            // Losing: three defeats end the game; "Try again" restarts the level.
+            Check(Game.Lives == 3, "the adventurer starts the level with 3 lives");
+            for (int i = 0; i < 3; i++)
+            {
+                yield return Wait(1.3f);
+                P.Damage(P.Health, P.transform.position + Vector3.forward, 0);
+                if (i < 2) { yield return WaitUntil(() => Game.IsPlaying && P.Health == P.maxHealth, 12, "defeat " + (i + 1) + " sends the adventurer back with " + (2 - i) + " lives left"); Check(Game.Lives == 2 - i, "lives counter shows " + Game.Lives); }
+            }
+            yield return WaitUntil(() => Game.State == GameManager.GameState.GameOver, 6, "the third defeat is Game Over");
+            yield return Wait(2f);
+            yield return Shot("09_game_over");
+            Game.RestartLevel();
+            yield return WaitUntil(() => SceneFlow.Busy, 5, "Try again reloads the level");
+            yield return Ready("MysticForest");
+            Check(Game.Lives == 3 && P.Health == P.maxHealth, "after Try again the level starts fresh with 3 lives");
+            yield return TreeCollision();
             Check(P.Health == P.maxHealth, "adventurer starts at full health");
             // Walking and running.
             Vector3 start = P.transform.position;
@@ -228,6 +254,7 @@ namespace LostKingdom.Testing
             Check(P.Health == hp - 1 && P.transform.position.y > -5 && Game.IsPlaying, $"falling costs one heart and returns the adventurer to safety (health {P.Health})");
 
             // Clues.
+            int readCount = 0;
             foreach (var clue in FindObjectsByType<ClueStone>(FindObjectsSortMode.None))
             {
                 Place(clue.transform.position + clue.transform.rotation * Vector3.back * 2f, clue.transform.position - (clue.transform.position + clue.transform.rotation * Vector3.back * 2f));
@@ -236,6 +263,15 @@ namespace LostKingdom.Testing
                 yield return Wait(1.2f);
                 if (clue.order == 1) yield return Shot("15_forest_clue_card");
                 Check(clue.Read, "carving '" + clue.clueId + "' can be read");
+                if (++readCount == 2)
+                {
+                    sim.map = true; yield return Wait(.8f);
+                    var map = FindObjectsByType<ParchmentMap>(FindObjectsSortMode.None).FirstOrDefault();
+                    var letters = map ? map.GetComponentsInChildren<RectTransform>(true).Where(rt => rt.name.StartsWith("Carving ")).ToArray() : new RectTransform[0];
+                    Check(letters.Length == FindObjectsByType<ClueStone>(FindObjectsSortMode.None).Length && letters.All(lt => lt.gameObject.activeInHierarchy), $"every old carving is marked on the map as a letter ({letters.Length})");
+                    yield return Shot("15b_forest_map_carvings");
+                    sim.map = true; yield return Wait(.6f);
+                }
             }
             Check(Game.Objective.StartsWith("Wake the Circle"), "objective advances once every carving is read: " + Game.Objective);
 
@@ -257,30 +293,31 @@ namespace LostKingdom.Testing
             yield return WaitUntil(() => puzzle.Solved, 5, "the Circle of Stones accepts Leaf, River, Moon, Sun");
             var gate = Find<AncientGate>();
             yield return WaitUntil(() => gate.IsOpen, 10, "the ancient gate opens");
-            yield return Wait(2f);
-            yield return Shot("16_forest_gate_open");
-            var shrine = Find<CrystalShrine>();
+            var leafRenderer = gate.leftLeaf.GetComponentInChildren<Renderer>();
+            Check(!leafRenderer.isPartOfStaticBatch, "the gate leaves are free to move (not frozen by static batching)");
+            Vector3 LeafCentre() { var b = new Bounds(gate.leftLeaf.position, Vector3.zero); foreach (var r in gate.leftLeaf.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds); return b.center; }
+            Vector3 leafStart = LeafCentre();
+            yield return Wait(2.5f);
+            yield return Shot("16a_forest_gate_opening");
             yield return Wait(4f);
-            Check(!shrine.Available, "the crystal stays hidden until its hiding place is discovered");
-            var verse = Find<Inscription>();
-            Vector3 front = verse.transform.position + verse.transform.rotation * Vector3.back * 2.2f; front.y = EditorHeight(front.x, front.z) + .3f;
-            Place(front, verse.transform.position - front);
-            yield return Wait(1f);
-            verse.Interact(P);
-            yield return Wait(1.5f);
-            yield return Shot("17_forest_sanctuary_verse");
-            Check(verse.Read && Game.Objective.Contains("hollow"), "the sanctuary verse points to the hidden hollow: " + Game.Objective);
+            yield return Shot("16_forest_gate_open");
+            float swung = Vector3.Angle(gate.leftLeaf.right, Vector3.right), leafMoved = Vector3.Distance(LeafCentre(), leafStart);
+            Check(swung > 80 && leafMoved > 1.5f, $"the gate leaves visibly swing open ({swung:0}°, leaf moved {leafMoved:0.0} m)");
+            var shrine = Find<CrystalShrine>();
+            Check(!Find<Inscription>(), "no verse sends the crystal elsewhere: it waits in the sanctuary");
+            Check(Vector3.Distance(shrine.transform.position, gate.leftLeaf.position) < 45 && shrine.transform.position.z > gate.leftLeaf.position.z + 10, "the crystal rests behind the gate, at the end of the level");
+            sim.map = true; yield return Wait(.9f);
+            yield return Shot("18_forest_map_crystal");
             sim.map = true; yield return Wait(.6f);
-            yield return Shot("18_forest_map_hollow");
-            sim.map = true; yield return Wait(.6f);
-            Vector3 approach = shrine.transform.position + new Vector3(-17, 0, 0); approach.y = EditorHeight(approach.x, approach.z) + .3f;
-            Place(approach, Vector3.right);
-            yield return Wait(1.5f);
-            yield return Shot("19_forest_hollow_approach");
-            yield return Walk(Vector3.right, 3.2f);
-            Place(shrine.transform.position + Vector3.back * 3f + Vector3.down * 1f, Vector3.forward);
-            yield return WaitUntil(() => shrine.Available, 10, "the Crystal of Verdant Light rises in the Kneeling Hollow");
-            yield return Wait(1f);
+            // Walk through the open gate into the sanctuary.
+            Vector3 gateFront = new Vector3(0, 0, 92); gateFront.y = EditorHeight(gateFront.x, gateFront.z) + .3f;
+            Place(gateFront, Vector3.forward);
+            yield return Walk(Vector3.forward, 4.5f, true);
+            Check(P.transform.position.z > 104, "the adventurer walks through the open gate (z " + P.transform.position.z.ToString("0.0") + ")");
+            yield return Shot("17_forest_sanctuary");
+            Place(shrine.transform.position + Vector3.back * 3f + Vector3.down * 1.5f, Vector3.forward);
+            yield return Wait(4f);
+            yield return FightGuardians(shrine, "forest");
             yield return Shot("19_forest_crystal");
             shrine.Interact(P);
             yield return Wait(3.5f);
@@ -290,6 +327,56 @@ namespace LostKingdom.Testing
         }
 
         string Under() => Physics.Raycast(P.transform.position + Vector3.up * .5f, Vector3.down, out var h, 3f, ~(1 << 2), QueryTriggerInteraction.Ignore) ? h.collider.name + " (" + h.collider.GetType().Name + ") at " + h.point.y.ToString("0.00") : "nothing";
+
+/// <summary>Lets the guardians attack, swings the sword at them until all have fallen, and checks both directions of the fight.</summary>
+        IEnumerator FightGuardians(CrystalShrine shrine, string where)
+        {
+            Check(shrine.guardians.Length > 0 && !shrine.Available, where + ": guardians keep the crystal until they fall");
+            Check(Creature.LastWarning != null, where + ": the guardians call out as the adventurer approaches (" + Creature.LastWarning + ")");
+            Creature.Passive = false;
+            int hurt = 0; int lastHealth = P.Health; float t = 0, swing = 0; bool shot = false;
+            while (!shrine.GuardiansDefeated && t < 60)
+            {
+                if (P.Health < lastHealth) hurt++;
+                if (P.Health < P.maxHealth) { P.Heal(); Game.ui.SetHealth(P.Health, P.maxHealth); }
+                lastHealth = P.Health;
+                swing -= Time.deltaTime;
+                if (swing <= 0 && Game.IsPlaying) { sim.attack = true; swing = .6f; }
+                if (!shot && t > 2.2f) { shot = true; yield return Shot(where + "_fight"); }
+                t += Time.deltaTime; yield return null;
+            }
+            Creature.Passive = true; Creature.LastWarning = null;
+            Check(hurt > 0, where + ": the creatures dive and strike the adventurer (" + hurt + " hits)");
+            Check(shrine.GuardiansDefeated, $"{where}: the sword brings down every guardian ({t:0}s)");
+            yield return Wait(1.5f);
+            Check(shrine.Available, where + ": the crystal can be taken once the guardians have fallen");
+        }
+
+/// <summary>Runs the adventurer straight at a few tree trunks and checks that the bark stops them.</summary>
+        IEnumerator TreeCollision()
+        {
+            var terrain = Terrain.activeTerrain; var data = terrain.terrainData;
+            Vector3 home = P.transform.position; int tested = 0, inside = 0; string worst = "";
+            foreach (var tree in data.treeInstances)
+            {
+                var proto = data.treePrototypes[tree.prototypeIndex].prefab;
+                var cap = proto.GetComponent<CapsuleCollider>(); if (!cap) continue;
+                Vector3 at = Vector3.Scale(tree.position, data.size) + terrain.transform.position;
+                if ((at - home).magnitude > 60 || tree.widthScale < .9f) continue;
+                float radius = cap.radius * tree.widthScale;
+                Vector3 dir = Quaternion.Euler(0, tested * 97, 0) * Vector3.forward;
+                Vector3 start = at - dir * (radius + 3f); start.y = terrain.SampleHeight(start) + terrain.transform.position.y + .3f;
+                if (Mathf.Abs(start.y - at.y) > 1.2f) continue;
+                Place(start, dir);
+                yield return Walk(dir, 1.8f, true);
+                Vector3 d = P.transform.position - at; d.y = 0;
+                float gap = d.magnitude - radius; // the adventurer's own capsule keeps a further ~0.3 m
+                if (gap < 0) { inside++; worst += $" {proto.name} {gap:0.00}"; }
+                if (++tested >= 6) break;
+            }
+            Check(tested >= 4 && inside == 0, $"tree trunks stop the adventurer ({tested} trees tested{(inside > 0 ? ", inside:" + worst : "")})");
+            Place(home, Vector3.forward); yield return Wait(.5f);
+        }
 
         static float EditorHeight(float x, float z)
         {
@@ -308,7 +395,9 @@ namespace LostKingdom.Testing
             Note("under player: " + Under() + ", grounded " + P.IsGrounded + ", slab col " + (slab.GetComponent<Collider>() ? slab.GetComponent<Collider>().GetType().Name : "none") + " children " + slab.transform.childCount);
             yield return Wait(5.5f);
             Note("slab moved " + (slab.transform.position - s0) + " player at " + P.transform.position);
-            Check(Mathf.Abs(P.transform.position.z - z0) > 3 && P.transform.position.y > -3, $"the adventurer rides the sliding slab ({P.transform.position.z - z0:0.0} m)");
+            // The slab ping-pongs, so compare with how far the slab itself went rather than a fixed distance.
+            float slabDz = slab.transform.position.z - s0.z, rideDz = P.transform.position.z - z0;
+            Check(Mathf.Abs(slabDz) > 1.5f && Mathf.Abs(rideDz - slabDz) < .8f && P.transform.position.y > -3, $"the adventurer rides the sliding slab (slab {slabDz:0.0} m, adventurer {rideDz:0.0} m)");
             yield return Shot("21_cave_chasm");
             // Crumbling stones give way.
             var crumble = Find<CrumblingPlatform>();
@@ -371,7 +460,7 @@ namespace LostKingdom.Testing
             Place(shrine.transform.position + Vector3.back * 2.6f, Vector3.forward);
             yield return Wait(1f);
             yield return Shot("26_cave_crystal");
-            Check(shrine.Available, "the Crystal of Deep Echoes can be taken");
+            yield return FightGuardians(shrine, "cave");
             shrine.Interact(P);
             yield return WaitUntil(() => GameProgress.HasCrystal(1), 15, "crystal 2 is saved");
             yield return Ready("LostTemple");
@@ -428,8 +517,8 @@ namespace LostKingdom.Testing
             yield return WaitUntil(() => puzzle.Solved, 5, "the kings' seals accept Star, Eye, Flame, Sun");
             var shrine = Find<CrystalShrine>();
             Place(shrine.transform.position + Vector3.back * 3f, Vector3.forward);
-            yield return WaitUntil(() => shrine.Available, 10, "the Crystal of Dawn rises from the throne");
-            yield return Wait(1f);
+            yield return Wait(4f);
+            yield return FightGuardians(shrine, "temple");
             yield return Shot("34_temple_crystal");
             shrine.Interact(P);
             yield return WaitUntil(() => GameProgress.HasCrystal(2), 15, "crystal 3 is saved");
@@ -447,6 +536,13 @@ namespace LostKingdom.Testing
             sim.skip = false;
             yield return Shot("42_victory");
             Check(GameProgress.Data.completed, "the journey is marked complete");
+            Check(GameProgress.IsUnlocked(1) && GameProgress.IsUnlocked(2), "Levels menu: all three levels are open after the journey");
+            var menu = Find<MainMenuController>();
+            menu.OpenLevels(); yield return Wait(.8f);
+            yield return Shot("43_levels_unlocked");
+            menu.PlayLevel(1);
+            yield return Ready("AncientCave");
+            Check(Game.Level != null && Game.Level.Index == 1, "Levels menu starts Level 2 directly");
         }
     }
 }

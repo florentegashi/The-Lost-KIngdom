@@ -19,7 +19,7 @@ namespace LostKingdom
     /// <summary>Persistent campaign progress (current level, crystals, discovered map areas, puzzle flags).</summary>
     public static class GameProgress
     {
-        const string Key = "LostKingdom.Save.v2";
+        const string Key = "LostKingdom.Save.v2", UnlockKey = "LostKingdom.LevelsUnlocked";
         static SaveData data;
 
         public static SaveData Data { get { if (data == null) Load(); return data; } }
@@ -54,7 +54,15 @@ namespace LostKingdom
             Save();
         }
 
-        public static void Erase() { PlayerPrefs.DeleteKey(Key); data = new SaveData(); }
+        public static void Erase() { PlayerPrefs.DeleteKey(Key); PlayerPrefs.DeleteKey(UnlockKey); data = new SaveData(); }
+
+        /// <summary>Number of chapters open in the Levels menu (1 to 3). Chapter n+1 opens once crystal n is recovered, and stays open after a new game.</summary>
+        public static int UnlockedLevels
+        {
+            get { int n = PlayerPrefs.GetInt(UnlockKey, 1); for (int i = 0; i < 2; i++) if (HasCrystal(i)) n = Mathf.Max(n, i + 2); return Mathf.Clamp(n, 1, 3); }
+        }
+
+        public static bool IsUnlocked(int level) => level >= 0 && level < UnlockedLevels;
 
         public static void EnterLevel(int index) { Data.levelIndex = Mathf.Clamp(index, 0, 2); Save(); }
 
@@ -63,6 +71,7 @@ namespace LostKingdom
             if (level < 0 || level >= 3) return;
             Data.crystals[level] = true;
             if (level < 2) Data.levelIndex = level + 1;
+            PlayerPrefs.SetInt(UnlockKey, Mathf.Max(PlayerPrefs.GetInt(UnlockKey, 1), Mathf.Min(3, level + 2)));
             Save();
         }
 

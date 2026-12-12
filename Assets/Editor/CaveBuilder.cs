@@ -178,6 +178,7 @@ namespace LostKingdom.EditorTools
             levelMap.illustration = WorldKit.BakeMap(Scene, levelMap.worldMin, levelMap.worldMax, terrain, WaterLevel, 1024);
             ceiling.gameObject.SetActive(true);
 
+            CreatureKit.Flock(WorldKit.Group("Creatures (roaming)"), new Vector3(0, 0, 172), 2, 0, 8f);
             WorldKit.SaveScene(Scene);
             Debug.Log("LKTEST cave built");
         }
@@ -559,6 +560,8 @@ namespace LostKingdom.EditorTools
             shrine.crystal = crystalT; shrine.color = crystalColor; shrine.startRevealed = true;
             shrine.crystalLight = WorldKit.PointLight("Crystal light", shrineGo, crystalT.position + Vector3.up * .5f, crystalColor, 9, 22, true);
             var col = shrineGo.gameObject.AddComponent<SphereCollider>(); col.isTrigger = true; col.radius = 2.5f;
+            // A colony of cursed bats guards the island: they must fall before the crystal can be taken.
+            CreatureKit.Guardians(play, c, 3, 0, shrine, 5f);
 
             // Crystal-lit walls and drifting spores.
             for (int i = 0; i < 16; i++)

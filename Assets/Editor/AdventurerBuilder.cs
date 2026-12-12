@@ -79,12 +79,40 @@ namespace LostKingdom.EditorTools
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
 
+            AttachSword(bones);
+
             foreach (var r in root.GetComponentsInChildren<Renderer>(true)) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = true; }
 
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
             Object.DestroyImmediate(root);
             AssetDatabase.SaveAssets();
             Debug.Log("LKTEST Adventurer prefab built: " + PrefabPath);
+        }
+
+/// <summary>A plain arming sword held in the right fist: the blade leaves the fist on the thumb side.</summary>
+        static void AttachSword(Dictionary<string, Transform> bones)
+        {
+            if (!bones.TryGetValue("hand_r", out var hand) || !bones.TryGetValue("index_01_r", out var index) || !bones.TryGetValue("pinky_01_r", out var pinky) || !bones.TryGetValue("middle_01_r", out var middle)) { Debug.LogWarning("LKTEST sword: hand bones missing"); return; }
+            Vector3 blade = (index.position - pinky.position).normalized;
+            Vector3 fingers = (middle.position - hand.position).normalized;
+            var sword = new GameObject("Sword").transform;
+            sword.position = Vector3.Lerp(hand.position, middle.position, .75f) + Vector3.Cross(fingers, blade).normalized * -.025f;
+            sword.rotation = Quaternion.LookRotation(fingers, blade);
+            sword.SetParent(hand, true);
+            var steel = WorldKit.Plain("Sword steel", new Color(.62f, .64f, .66f), .72f, .9f);
+            var leather = WorldKit.Plain("Sword grip", new Color(.18f, .11f, .07f), .25f);
+            var brass = WorldKit.Plain("Sword brass", new Color(.55f, .42f, .22f), .55f, .8f);
+            var cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx"); var cyl = Resources.GetBuiltinResource<Mesh>("Cylinder.fbx"); var ball = Resources.GetBuiltinResource<Mesh>("New-Sphere.fbx");
+            void Part(string name, Mesh mesh, Material mat, Vector3 pos, Vector3 scale)
+            {
+                var go = new GameObject(name); go.transform.SetParent(sword, false); go.transform.localPosition = pos; go.transform.localScale = scale;
+                go.AddComponent<MeshFilter>().sharedMesh = mesh; go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            }
+            Part("Grip", cyl, leather, new Vector3(0, .02f, 0), new Vector3(.032f, .075f, .032f));
+            Part("Pommel", ball, brass, new Vector3(0, -.065f, 0), Vector3.one * .05f);
+            Part("Crossguard", cube, brass, new Vector3(0, .105f, 0), new Vector3(.03f, .028f, .2f));
+            Part("Blade", cube, steel, new Vector3(0, .5f, 0), new Vector3(.012f, .76f, .05f));
+            Part("Blade tip", cube, steel, new Vector3(0, .89f, 0), new Vector3(.01f, .05f, .03f));
         }
 
         static SkinnedMeshRenderer Rebind(SkinnedMeshRenderer source, Transform root, Dictionary<string, Transform> bones)
@@ -224,7 +252,7 @@ namespace LostKingdom.EditorTools
             ac.AddParameter("Speed", AnimatorControllerParameterType.Float);
             ac.AddParameter("Grounded", AnimatorControllerParameterType.Bool);
             ac.AddParameter("VerticalSpeed", AnimatorControllerParameterType.Float);
-            foreach (var t in new[] { "Jump", "Land", "Interact", "Collect", "Hit" }) ac.AddParameter(t, AnimatorControllerParameterType.Trigger);
+            foreach (var t in new[] { "Jump", "Land", "Interact", "Collect", "Hit", "Attack" }) ac.AddParameter(t, AnimatorControllerParameterType.Trigger);
             ac.AddParameter("Dead", AnimatorControllerParameterType.Bool);
             ac.parameters = ac.parameters.Select(p => { if (p.name == "Grounded") p.defaultBool = true; return p; }).ToArray();
 
@@ -244,6 +272,7 @@ namespace LostKingdom.EditorTools
             var collect = sm.AddState("Collect"); collect.motion = Clip("PickUp_Table"); collect.speed = 1f;
             var hit = sm.AddState("Hit"); hit.motion = Clip("Hit_Chest");
             var death = sm.AddState("Death"); death.motion = Clip("Death01");
+            var attack = sm.AddState("Sword attack"); attack.motion = Clip("Sword_Attack"); attack.speed = 1.7f;
 
             AnimatorStateTransition T(AnimatorState from, AnimatorState to, float duration, bool exit = false, float exitTime = .9f)
             {
@@ -263,6 +292,8 @@ namespace LostKingdom.EditorTools
             T(collect, locomotion, .3f, true, .85f);
             var toHit = sm.AddAnyStateTransition(hit); toHit.duration = .08f; toHit.hasExitTime = false; toHit.AddCondition(AnimatorConditionMode.If, 0, "Hit"); toHit.canTransitionToSelf = false;
             T(hit, locomotion, .2f, true, .8f);
+            var toAttack = sm.AddAnyStateTransition(attack); toAttack.duration = .06f; toAttack.hasExitTime = false; toAttack.AddCondition(AnimatorConditionMode.If, 0, "Attack"); toAttack.canTransitionToSelf = true;
+            T(attack, locomotion, .2f, true, .8f);
             var toDeath = sm.AddAnyStateTransition(death); toDeath.duration = .2f; toDeath.hasExitTime = false; toDeath.AddCondition(AnimatorConditionMode.If, 0, "Dead"); toDeath.canTransitionToSelf = false;
             var revive = T(death, locomotion, .3f); revive.AddCondition(AnimatorConditionMode.IfNot, 0, "Dead");
 
