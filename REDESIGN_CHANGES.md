@@ -64,3 +64,19 @@ Work in progress: this file is updated as each stage lands.
 Four carvings in the Old Grove, Veil Falls, the Moonwell and the Mossy Ruins each show a rune and 1 to 4 notches. Touching the standing stones in that order (Leaf, River, Moon, Sun) breaks the gate seal and raises the Crystal of Verdant Light in the sanctuary.
 - **Ancient Cave:** cross the chasm on the old pillars, the sliding slab and three crumbling stones; pass the pendulums, darts and spike floor; push the two heavy blocks onto the two bronze plates. The door sinks and the stone ferry carries you to the crystal island.
 - **Lost Temple:** turn the three bronze mirrors so the sunbeam runs lens → east mirror → south mirror → west mirror → sun-disc (the gate sinks). Read the four kings' murals (Star 1, Eye 2, Flame 3, Sun 4) and step on those seals in the Hall of Kings in that order. A wrong seal burns. The Crystal of Dawn rises, and taking it plays the ending.
+
+## Level 1 night redesign (Mystic Forest)
+
+- `Editor/ForestBuilder.cs`: the forest is now a shadowy, cursed evening wood.
+  - Lighting: an overcast, shadowy evening with no sun or moon disc. Soft cool light keeps the whole forest visible, with gentle tree shadows, light haze and a slightly desaturated cool grade. (It was tuned darker first, then brightened twice on request.)
+  - The invisible edge colliders are on the Ignore Raycast layer, so they still stop the adventurer but the camera never bumps into them.
+  - Vegetation: dark forest-only copies of the trees (`LostKingdomGenerated/Prefabs/NightTree_*`), so the shared tree assets and the menu scene stay unchanged. Red maples, birches and rowans were removed. Grass is dark and withered, with no flowers.
+  - New elements: about 310 procedural twisted dead trees, 520 dead branches on the ground, and more rocks and fallen logs.
+  - The fog hides the invisible ring boundary, so the forest looks endless.
+  - Crystal: it no longer waits in the sanctuary. The gate puzzle now leads to an empty pedestal with a verse. Reading the verse marks an area on the map ("kneeling trees?") and wakes the crystal in the new **Kneeling Hollow**, a sunken glade in the eastern deadwood ringed by bowed dead trees. A west gap leads in, and faint ghost mushrooms and a pale moonbeam give subtle clues. The exact spot appears on the map once the hollow is found.
+  - Ambience switched to the night soundscape.
+- `Scripts/Camera/ThirdPersonCamera.cs`: new `autoFollow` option. The forest turns it off, so the camera moves only with the mouse or right stick and never drifts behind the player. Other levels keep their previous behaviour.
+- `Scripts/Puzzles/Inscription.cs` (new): a readable verse that sets a flag, updates the objective and wakes targets.
+- `Scripts/Player/PlayerMovement.cs`: footstep sounds removed (all levels).
+- `Editor/WorldKit.cs`: `ParticlePrefix`, so the forest's particle materials don't recolour other levels. `SaveMesh` is now public.
+- `Scripts/Testing/PlaythroughDriver.cs`: new checks for the camera (no drift while running or stopped, mouse turns it), the hidden crystal, the verse and the hollow.

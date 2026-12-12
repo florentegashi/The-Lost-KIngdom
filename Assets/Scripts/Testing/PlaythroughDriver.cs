@@ -194,6 +194,24 @@ namespace LostKingdom.Testing
             sim.pause = true; yield return Wait(.5f);
             Check(Game.State == GameManager.GameState.Playing && Time.timeScale == 1, "Escape resumes");
 
+            // Camera: it must turn only with the mouse, never by itself.
+            var camT = Camera.main.transform;
+            Quaternion before = camT.rotation;
+            yield return Walk(new Vector3(1, 0, 1), 3f, true);
+            float drift = Quaternion.Angle(before, camT.rotation);
+            Check(drift < .5f, $"the camera does not turn by itself while the adventurer runs ({drift:0.00} deg)");
+            before = camT.rotation;
+            yield return Wait(2f);
+            drift = Quaternion.Angle(before, camT.rotation);
+            Check(drift < .1f, $"the camera stays exactly where it is when the adventurer stops ({drift:0.00} deg)");
+            sim.look = new Vector2(30, 0);
+            yield return Wait(.3f);
+            sim.look = Vector2.zero;
+            float turned = Quaternion.Angle(before, camT.rotation);
+            yield return Wait(1f);
+            float settle = Quaternion.Angle(before, camT.rotation) - turned;
+            Check(turned > 5 && Mathf.Abs(settle) < .1f, $"moving the mouse turns the camera ({turned:0.0} deg) and it holds when the mouse stops");
+
             // Boundary: walk east into the forest edge for several seconds.
             Place(new Vector3(108, 0, 12) + Vector3.up * (EditorHeight(108, 12) + .3f), Vector3.right);
             yield return Wait(.5f);
@@ -242,13 +260,31 @@ namespace LostKingdom.Testing
             yield return Wait(2f);
             yield return Shot("16_forest_gate_open");
             var shrine = Find<CrystalShrine>();
-            Place(shrine.transform.position + Vector3.back * 3f, Vector3.forward);
-            yield return WaitUntil(() => shrine.Available, 10, "the Crystal of Verdant Light rises in the sanctuary");
+            yield return Wait(4f);
+            Check(!shrine.Available, "the crystal stays hidden until its hiding place is discovered");
+            var verse = Find<Inscription>();
+            Vector3 front = verse.transform.position + verse.transform.rotation * Vector3.back * 2.2f; front.y = EditorHeight(front.x, front.z) + .3f;
+            Place(front, verse.transform.position - front);
             yield return Wait(1f);
-            yield return Shot("17_forest_crystal");
+            verse.Interact(P);
+            yield return Wait(1.5f);
+            yield return Shot("17_forest_sanctuary_verse");
+            Check(verse.Read && Game.Objective.Contains("hollow"), "the sanctuary verse points to the hidden hollow: " + Game.Objective);
+            sim.map = true; yield return Wait(.6f);
+            yield return Shot("18_forest_map_hollow");
+            sim.map = true; yield return Wait(.6f);
+            Vector3 approach = shrine.transform.position + new Vector3(-17, 0, 0); approach.y = EditorHeight(approach.x, approach.z) + .3f;
+            Place(approach, Vector3.right);
+            yield return Wait(1.5f);
+            yield return Shot("19_forest_hollow_approach");
+            yield return Walk(Vector3.right, 3.2f);
+            Place(shrine.transform.position + Vector3.back * 3f + Vector3.down * 1f, Vector3.forward);
+            yield return WaitUntil(() => shrine.Available, 10, "the Crystal of Verdant Light rises in the Kneeling Hollow");
+            yield return Wait(1f);
+            yield return Shot("19_forest_crystal");
             shrine.Interact(P);
             yield return Wait(3.5f);
-            yield return Shot("18_crystal_collected");
+            yield return Shot("19_crystal_collected");
             yield return WaitUntil(() => GameProgress.HasCrystal(0), 10, "crystal 1 is saved");
             yield return Ready("AncientCave");
         }

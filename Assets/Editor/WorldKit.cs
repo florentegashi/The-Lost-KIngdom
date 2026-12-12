@@ -118,8 +118,12 @@ namespace LostKingdom.EditorTools
             return mat;
         }
 
+        /// <summary>Prefix for particle material names, so one level can tint its particles without touching other levels.</summary>
+        public static string ParticlePrefix = "";
+
         public static Material Particle(string name, Color color, bool additive)
         {
+            name = ParticlePrefix + name;
             var mat = GetOrCreate(name, "Universal Render Pipeline/Particles/Unlit");
             mat.shaderKeywords = new string[0];
             mat.SetFloat("_Surface", 1);
@@ -209,7 +213,7 @@ namespace LostKingdom.EditorTools
         // =====================================================================
         // Meshes
         // =====================================================================
-        static Mesh SaveMesh(Mesh mesh, string key)
+        public static Mesh SaveMesh(Mesh mesh, string key)
         {
             mesh.name = key;
             mesh.RecalculateBounds(); mesh.RecalculateTangents();
