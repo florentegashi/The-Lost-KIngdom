@@ -1,49 +1,40 @@
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace LostKingdom
 {
+    /// <summary>Finds the closest usable <see cref="InteractionTarget"/> in front of the adventurer and uses it on E / gamepad X.</summary>
+    [RequireComponent(typeof(PlayerMovement))]
     public class PlayerInteraction : MonoBehaviour
     {
-        [Tooltip("Press this key once to interact with the nearest available object.")]
-        public Key interactKey = Key.Enter;
-        [Min(0.5f)] public float interactionRadius = 2.5f;
-        readonly List<InteractionTarget> nearby = new List<InteractionTarget>();
-        public void Register(InteractionTarget target) { if (!nearby.Contains(target)) nearby.Add(target); }
-        public void Unregister(InteractionTarget target) { nearby.Remove(target); }
+        [Min(.5f)] public float interactionRadius = 2.4f;
+        public InteractionTarget Current { get; private set; }
+        readonly Collider[] buffer = new Collider[32];
+        PlayerMovement player;
+
+        void Awake() => player = GetComponent<PlayerMovement>();
+
         void Update()
         {
-            if (!GameManager.Instance || !GameManager.Instance.IsPlaying) return;
-            InteractionTarget closest = null;
-            float best = float.MaxValue;
-            for (int i = nearby.Count - 1; i >= 0; i--)
+            var game = GameManager.Instance;
+            if (!game || !game.IsPlaying) { if (game && game.ui && Current) game.ui.SetPrompt(""); Current = null; return; }
+            InteractionTarget best = null; float bestScore = float.MaxValue;
+            int n = Physics.OverlapSphereNonAlloc(transform.position + Vector3.up, interactionRadius, buffer, Physics.AllLayers, QueryTriggerInteraction.Collide);
+            for (int i = 0; i < n; i++)
             {
-                var item = nearby[i];
-                if (!item) { nearby.RemoveAt(i); continue; }
+                var item = buffer[i].GetComponentInParent<InteractionTarget>();
                 if (!item || !item.Available) continue;
-                float d = (item.transform.position - transform.position).sqrMagnitude;
-                if (d < best) { best = d; closest = item; }
+                Vector3 d = item.transform.position - transform.position; d.y = 0;
+                // Prefer targets in front of the adventurer.
+                float score = d.magnitude * (1.6f - Vector3.Dot(transform.forward, d.normalized) * .6f);
+                if (score < bestScore) { bestScore = score; best = item; }
             }
-            // Trigger callbacks can be missed when a character controller is teleported,
-            // respawned, or a target is activated while the player is already nearby.
-            // A small overlap query keeps E interactions reliable in those cases too.
-            var overlaps = Physics.OverlapSphere(transform.position, interactionRadius, Physics.AllLayers, QueryTriggerInteraction.Collide);
-            foreach (var overlap in overlaps)
+            if (best != Current) { Current = best; game.ui.SetPrompt(best ? best.Prompt : ""); }
+            else if (best) game.ui.SetPrompt(best.Prompt);
+            if (best && !player.Busy && DemoInput.Interact(UnityEngine.InputSystem.Key.E))
             {
-                var item = overlap.GetComponentInParent<InteractionTarget>();
-                if (!item || !item.Available) continue;
-                float d = (item.transform.position - transform.position).sqrMagnitude;
-                if (d < best) { best = d; closest = item; }
-            }
-            if (GameManager.Instance.ui) GameManager.Instance.ui.SetPrompt(closest ? closest.Prompt : "");
-            if (closest && DemoInput.Interact(interactKey))
-            {
-                var realistic = GetComponent<RealisticPlayerController>();
-                if (realistic) realistic.TriggerInteract();
-                var mixamo = GetComponent<MixamoPlayerController>();
-                if (mixamo) mixamo.CollectEvent();
-                closest.Interact(transform);
+                player.FaceTowards(best.transform.position);
+                if (best.Gesture) player.TriggerInteract();
+                best.Interact(player);
             }
         }
     }
