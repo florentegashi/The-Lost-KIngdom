@@ -206,74 +206,7 @@ namespace LostKingdom.Editor
         public static void UpgradePlayerAppearance()
         {
             GameObject player = GameObject.Find("Aren");
-            if (!player) return;
-            var existing = player.transform.Find("Field-worn adventurer kit");
-            if (existing) UnityEngine.Object.DestroyImmediate(existing.gameObject);
-            var gear = new GameObject("Field-worn adventurer kit").transform; gear.SetParent(player.transform, false);
-            var leather = CreateOrLoadMat("Aren oiled leather PBR", new Color(.22f,.105f,.055f), .24f);
-            var cloth = CreateOrLoadMat("Aren forest wool PBR", new Color(.18f,.28f,.24f), .19f);
-            var trim = CreateOrLoadMat("Aren brass hardware PBR", new Color(.68f,.47f,.17f), .58f);
-            var accent = CreateOrLoadMat("Aren cloak lining PBR", new Color(.52f,.28f,.13f), .18f);
-            var skin = CreateOrLoadMat("Aren warm skin PBR", new Color(.71f,.49f,.34f), .2f);
-            var hair = CreateOrLoadMat("Aren chestnut hair PBR", new Color(.16f,.075f,.04f), .18f);
-            var flask = CreateOrLoadMat("Aren water flask enamel", new Color(.24f,.42f,.39f), .58f);
-            RemoveNamedChild(player.transform.Find("Left sleeve"), "Left bracer");
-            RemoveNamedChild(player.transform.Find("Right sleeve"), "Right bracer");
-            ApplyCharacterTexture(leather, "Aren leather grain albedo.asset", MakeLeatherTexture);
-            ApplyCharacterTexture(cloth, "Aren wool weave albedo.asset", MakeWoolTexture);
-            ApplyCharacterTexture(accent, "Aren wool weave albedo.asset", MakeWoolTexture);
-            void ShapeOn(Transform parent, string name, PrimitiveType type, Vector3 pos, Vector3 size, Material mat, Vector3 euler)
-            {
-                var go = GameObject.CreatePrimitive(type); go.name = name; go.transform.SetParent(parent, false); go.transform.localPosition = pos; go.transform.localScale = size; go.transform.localRotation = Quaternion.Euler(euler);
-                var col = go.GetComponent<Collider>(); if (col) UnityEngine.Object.DestroyImmediate(col);
-                go.GetComponent<Renderer>().sharedMaterial = mat;
-            }
-            void Shape(string name, PrimitiveType type, Vector3 pos, Vector3 size, Material mat, Vector3 euler) => ShapeOn(gear, name, type, pos, size, mat, euler);
-            // A strapped expedition pack, rolled bedroll, water flask, and stitched pockets add readable silhouette detail.
-            Shape("Structured leather travel pack", PrimitiveType.Cube, new Vector3(0, 1.18f, -.36f), new Vector3(.56f,.72f,.31f), leather, new Vector3(4,0,0));
-            Shape("Rolled bedroll", PrimitiveType.Capsule, new Vector3(0, 1.62f, -.5f), new Vector3(.62f,.16f,.16f), accent, new Vector3(0,0,90));
-            Shape("Pack side water flask", PrimitiveType.Capsule, new Vector3(.35f,1.12f,-.34f), new Vector3(.14f,.12f,.34f), flask, new Vector3(0,0,0));
-            Shape("Left front pack strap", PrimitiveType.Cube, new Vector3(-.17f,1.18f,.19f), new Vector3(.07f,.77f,.04f), leather, new Vector3(0,0,-5));
-            Shape("Right front pack strap", PrimitiveType.Cube, new Vector3(.17f,1.18f,.19f), new Vector3(.07f,.77f,.04f), leather, new Vector3(0,0,5));
-            Shape("Brass pack buckle", PrimitiveType.Cube, new Vector3(0,1.03f,.218f), new Vector3(.14f,.11f,.035f), trim, Vector3.zero);
-            Shape("Left hip pouch", PrimitiveType.Cube, new Vector3(-.32f,.79f,.02f), new Vector3(.22f,.23f,.19f), leather, new Vector3(0,0,-8));
-            Shape("Right hip pouch", PrimitiveType.Cube, new Vector3(.32f,.79f,.02f), new Vector3(.22f,.23f,.19f), leather, new Vector3(0,0,8));
-            Shape("Travel belt clasp", PrimitiveType.Cube, new Vector3(0,.79f,.19f), new Vector3(.15f,.1f,.045f), trim, Vector3.zero);
-            var leftBracer = GameObject.CreatePrimitive(PrimitiveType.Cylinder); leftBracer.name = "Left bracer"; leftBracer.transform.SetParent(player.transform.Find("Left sleeve") ?? gear, false); leftBracer.transform.localPosition = new Vector3(0,-.34f,0); leftBracer.transform.localScale = new Vector3(.16f,.17f,.16f); leftBracer.GetComponent<Renderer>().sharedMaterial = leather; UnityEngine.Object.DestroyImmediate(leftBracer.GetComponent<Collider>());
-            var rightBracer = GameObject.CreatePrimitive(PrimitiveType.Cylinder); rightBracer.name = "Right bracer"; rightBracer.transform.SetParent(player.transform.Find("Right sleeve") ?? gear, false); rightBracer.transform.localPosition = new Vector3(0,-.34f,0); rightBracer.transform.localScale = new Vector3(.16f,.17f,.16f); rightBracer.GetComponent<Renderer>().sharedMaterial = leather; UnityEngine.Object.DestroyImmediate(rightBracer.GetComponent<Collider>());
-            var leftBoot = player.transform.Find("Left boot"); var rightBoot = player.transform.Find("Right boot");
-            var leftLeg = player.transform.Find("Left trouser leg"); var rightLeg = player.transform.Find("Right trouser leg");
-            if (leftBoot && leftLeg) leftBoot.SetParent(leftLeg, true);
-            if (rightBoot && rightLeg) rightBoot.SetParent(rightLeg, true);
-            RemoveNamedChild(leftLeg, "Left boot welt and sole"); RemoveNamedChild(rightLeg, "Right boot welt and sole");
-            if (leftLeg) ShapeOn(leftLeg, "Left boot welt and sole", PrimitiveType.Cube, new Vector3(0,-.39f,.12f), new Vector3(.32f,.055f,.45f), leather, Vector3.zero);
-            if (rightLeg) ShapeOn(rightLeg, "Right boot welt and sole", PrimitiveType.Cube, new Vector3(0,-.39f,.12f), new Vector3(.32f,.055f,.45f), leather, Vector3.zero);
-            Shape("Left ear", PrimitiveType.Sphere, new Vector3(-.192f,1.68f,-.015f), new Vector3(.07f,.11f,.07f), skin, Vector3.zero);
-            Shape("Right ear", PrimitiveType.Sphere, new Vector3(.192f,1.68f,-.015f), new Vector3(.07f,.11f,.07f), skin, Vector3.zero);
-            Shape("Left iris", PrimitiveType.Sphere, new Vector3(-.075f,1.72f,.198f), new Vector3(.025f,.03f,.018f), hair, Vector3.zero);
-            Shape("Right iris", PrimitiveType.Sphere, new Vector3(.075f,1.72f,.198f), new Vector3(.025f,.03f,.018f), hair, Vector3.zero);
-            Shape("Left brow", PrimitiveType.Capsule, new Vector3(-.077f,1.795f,.183f), new Vector3(.085f,.024f,.025f), hair, new Vector3(0,0,90));
-            Shape("Right brow", PrimitiveType.Capsule, new Vector3(.077f,1.795f,.183f), new Vector3(.085f,.024f,.025f), hair, new Vector3(0,0,90));
-            Shape("Short beard", PrimitiveType.Sphere, new Vector3(0,1.575f,.144f), new Vector3(.19f,.13f,.12f), hair, Vector3.zero);
-            Shape("Coat button 1", PrimitiveType.Sphere, new Vector3(0,1.14f,.202f), Vector3.one*.045f, trim, Vector3.zero);
-            Shape("Coat button 2", PrimitiveType.Sphere, new Vector3(0,1.29f,.211f), Vector3.one*.045f, trim, Vector3.zero);
-            Shape("Coat button 3", PrimitiveType.Sphere, new Vector3(0,1.43f,.194f), Vector3.one*.045f, trim, Vector3.zero);
-            Shape("Cloak shoulder clasp", PrimitiveType.Sphere, new Vector3(0,1.48f,.17f), new Vector3(.12f,.12f,.07f), trim, Vector3.zero);
-            Mesh cape = MakeCapeMesh();
-            var cloak = new GameObject("Split-tail weather cloak"); cloak.transform.SetParent(gear, false); cloak.transform.localPosition = new Vector3(0,1.28f,-.17f);
-            cloak.AddComponent<MeshFilter>().sharedMesh = SaveMesh(cape, "Aren weather cloak mesh.asset");
-            var cloakMat = CreateOrLoadMat("Aren weather cloak fabric", new Color(.2f,.29f,.24f), .16f);
-            var cloakRenderer = cloak.AddComponent<MeshRenderer>(); cloakRenderer.sharedMaterial = cloakMat; cloakRenderer.shadowCastingMode = ShadowCastingMode.On;
-            var looseTrim = CreateOrLoadMat("Aren cloak copper trim", new Color(.53f,.32f,.15f), .14f);
-            Shape("Cloak collar", PrimitiveType.Cube, new Vector3(0,1.45f,-.17f), new Vector3(.61f,.16f,.12f), looseTrim, new Vector3(-8,0,0));
-
-            foreach (Renderer renderer in player.GetComponentsInChildren<Renderer>(true))
-            {
-                if (renderer.name == "Face and head" || renderer.name == "Left hand" || renderer.name == "Right hand" || renderer.name == "Nose") renderer.sharedMaterial = skin;
-                else if (renderer.name == "Hair") renderer.sharedMaterial = hair;
-                else if (renderer.name == "Tailored adventurer jacket" || renderer.name == "Left sleeve" || renderer.name == "Right sleeve") renderer.sharedMaterial = cloth;
-                else if (renderer.name == "Leather travel pack" || renderer.name == "Left boot" || renderer.name == "Right boot") renderer.sharedMaterial = leather;
-            }
+            if (player) ArenCharacterRedesign.BuildOn(player.transform);
         }
 
         static void RemoveNamedChild(Transform parent, string childName)
