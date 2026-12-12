@@ -28,6 +28,7 @@ namespace LostKingdom.Editor
                 else if (command == "repair-mystic-forest-rocks") MysticForestPhysicsRepair.Apply();
                 else if (command == "replace-mystic-forest-trees") BlenderTreeSceneReplacement.Apply();
                 else if (command == "remove-mystic-forest-thin-saplings") BlenderTreeSceneReplacement.RemoveThinSaplingTrees();
+                else if (command == "upgrade-mystic-forest-player") ArenCharacterRedesign.Apply();
                 else if (command == "diagnose-mystic-forest-visuals") MysticForestVisualDiagnostics.Diagnose();
                 else if (command == "repair-mystic-forest-mushrooms") MushroomCollectionSceneRepair.Apply();
                 else if (command == "remove-mystic-forest-checkpoints") MysticForestCheckpointCleanup.Apply();
