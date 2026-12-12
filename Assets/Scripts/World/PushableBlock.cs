@@ -10,7 +10,13 @@ namespace LostKingdom
         public LayerMask blockingMask = ~(1 << 2);
         Vector3 home; float lastSound; BoxCollider box;
 
-        void Awake() { home = transform.position; box = GetComponent<BoxCollider>(); }
+        void Awake()
+        {
+            home = transform.position; box = GetComponent<BoxCollider>();
+            // Pressure plates are triggers: they only notice a moved collider that has a (kinematic) rigidbody.
+            var rb = GetComponent<Rigidbody>(); if (!rb) rb = gameObject.AddComponent<Rigidbody>();
+            rb.isKinematic = true; rb.useGravity = false; rb.interpolation = RigidbodyInterpolation.None;
+        }
         public void ResetState() { transform.position = home; }
 
         public void Push(Vector3 direction, PlayerMovement by)

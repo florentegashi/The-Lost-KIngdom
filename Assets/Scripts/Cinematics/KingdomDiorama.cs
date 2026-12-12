@@ -13,9 +13,9 @@ namespace LostKingdom
         public Light sun;
         public Light moon;
         public Volume goldenVolume, cursedVolume;
-        public Color goldenFog = new Color(.78f, .66f, .5f), cursedFog = new Color(.07f, .09f, .13f);
-        public float goldenFogDensity = .0035f, cursedFogDensity = .009f;
-        public Color goldenAmbient = new Color(.55f, .5f, .42f), cursedAmbient = new Color(.09f, .11f, .16f);
+        public Color goldenFog = new Color(.68f, .72f, .76f), cursedFog = new Color(.1f, .12f, .19f);
+        public float goldenFogDensity = .0012f, cursedFogDensity = .0024f;
+        public Color goldenAmbient = new Color(.56f, .57f, .58f), cursedAmbient = new Color(.17f, .2f, .3f);
         public Material skybox;
 
         [Header("Story objects")]
@@ -39,6 +39,8 @@ namespace LostKingdom
 
         void Awake()
         {
+            // Work on a copy so blending the sky at runtime never edits the material asset.
+            if (skybox) { skybox = new Material(skybox); RenderSettings.skybox = skybox; }
             crystalHome = new Vector3[crystals.Length];
             for (int i = 0; i < crystals.Length; i++) if (crystals[i]) crystalHome[i] = crystals[i].position;
         }
@@ -54,7 +56,7 @@ namespace LostKingdom
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = Color.Lerp(cursedAmbient, goldenAmbient, t);
             if (sun) { sun.intensity = Mathf.Lerp(0, 2.1f, t); sun.enabled = t > .01f; }
-            if (moon) { moon.intensity = Mathf.Lerp(.55f, 0f, t); moon.enabled = t < .99f; }
+            if (moon) { moon.intensity = Mathf.Lerp(1.1f, 0f, t); moon.enabled = t < .99f; }
             if (goldenVolume) goldenVolume.weight = t;
             if (cursedVolume) cursedVolume.weight = 1 - t;
             if (skybox)

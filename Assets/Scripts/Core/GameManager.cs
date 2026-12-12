@@ -165,7 +165,8 @@ namespace LostKingdom
             State = GameState.Dead;
             if (died) { ui.ShowDeath(true); yield return new WaitForSeconds(2.2f); }
             yield return SceneFlow.FadeTo(1, .5f);
-            player.Heal();
+            // A fall costs a heart; only a full defeat restores health.
+            if (died) player.Heal();
             player.Teleport(checkpoint, checkpointRotation);
             foreach (var r in FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Exclude))
                 if (r is IResettable resettable) resettable.ResetState();
