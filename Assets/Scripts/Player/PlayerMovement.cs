@@ -2,163 +2,217 @@ using UnityEngine;
 
 namespace LostKingdom
 {
+    /// <summary>
+    /// Third-person adventurer controller: camera-relative movement with acceleration, sprint, a single
+    /// realistic jump with coyote time and buffering, moving-platform riding, pushing heavy blocks,
+    /// health with hit reactions, and Animator parameters for the humanoid character.
+    /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public class PlayerMovement : MonoBehaviour
     {
+        public static PlayerMovement Instance { get; private set; }
+
         public Transform cameraTransform;
+        public Animator animator;
+
         [Header("Movement")]
-        [Min(0f)] public float walkSpeed = 7f, runSpeed = 10f;
-        [Min(0f)] public float acceleration = 28f;
-        [Min(0f)] public float turnSmoothTime = .12f;
+        [Min(0f)] public float walkSpeed = 3.6f, runSpeed = 6.4f;
+        [Min(0f)] public float acceleration = 22f, airControl = .45f;
+        [Min(0f)] public float turnSharpness = 13f;
         [Header("Jump")]
-        [Min(.1f)] public float jumpHeight = 1.6f;
-        public float gravity = -24f;
-        CharacterController controller;
-        float verticalSpeed, turnVelocity, jumpBuffer, groundedGrace;
-        Vector3 planarVelocity;
-        int jumpsRemaining = 2;
-        Transform leftArm, rightArm, leftLeg, rightLeg;
-        bool wasGrounded;
-        float landingPulse, doubleJumpPose;
-        float footstepClock;
-        AudioSource footstepSource;
-        ParticleSystem footstepPuff;
-        static AudioClip forestStepClip;
+        [Min(.1f)] public float jumpHeight = 1.35f;
+        public float gravity = -22f;
+        [Min(0)] public float coyoteTime = .14f, jumpBufferTime = .15f;
+        [Header("Health")]
+        [Min(1)] public int maxHealth = 3;
+        public float killHeight = -25f;
+
+        public int Health { get; private set; }
         public bool IsGrounded => controller && controller.isGrounded;
-        public bool HasSafeGround() => controller && controller.isGrounded && HasFootSupport();
+        public bool Busy => busyUntil > Time.time;
+        public Vector3 Velocity => planar + Vector3.up * vertical;
+
+        CharacterController controller;
+        Vector3 planar, knockback;
+        float vertical, coyote, buffer, stepClock, busyUntil, invulnerableUntil, airTime;
+        bool wasGrounded = true;
+        Transform platform; Vector3 platformLocalPos; Quaternion platformLastRot;
+
+        static readonly int SpeedId = Animator.StringToHash("Speed"), GroundedId = Animator.StringToHash("Grounded"), VerticalId = Animator.StringToHash("VerticalSpeed"),
+            JumpId = Animator.StringToHash("Jump"), LandId = Animator.StringToHash("Land"), InteractId = Animator.StringToHash("Interact"), CollectId = Animator.StringToHash("Collect"),
+            HitId = Animator.StringToHash("Hit"), DeadId = Animator.StringToHash("Dead");
+
         void Awake()
         {
+            Instance = this;
             controller = GetComponent<CharacterController>();
-            if (controller)
-            {
-                controller.detectCollisions = true;
-                controller.enableOverlapRecovery = true;
-                controller.minMoveDistance = 0f;
-                controller.skinWidth = Mathf.Max(controller.skinWidth, .06f);
-            }
-            footstepSource = GetComponent<AudioSource>(); if (!footstepSource) footstepSource = gameObject.AddComponent<AudioSource>();
-            footstepSource.spatialBlend = .35f; footstepSource.volume = .28f; footstepSource.playOnAwake = false;
-            if (!forestStepClip) forestStepClip = MakeForestStepClip();
-            footstepPuff = MakeFootstepParticles();
-            leftArm = transform.Find("Left sleeve"); rightArm = transform.Find("Right sleeve");
-            leftLeg = transform.Find("Left trouser leg"); rightLeg = transform.Find("Right trouser leg");
+            controller.minMoveDistance = 0; controller.enableOverlapRecovery = true;
+            if (!animator) animator = GetComponentInChildren<Animator>();
+            Health = maxHealth;
         }
+
+        void OnDestroy() { if (Instance == this) Instance = null; }
+
+        public bool HasSafeGround()
+        {
+            if (!controller || !controller.isGrounded) return false;
+            Vector3 origin = transform.position + Vector3.up * .25f;
+            return Physics.SphereCast(origin, controller.radius * .6f, Vector3.down, out var hit, .45f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                   && hit.normal.y > .7f && hit.collider.GetComponentInParent<IUnsafeGround>() == null;
+        }
+
         void Update()
         {
-            if (!GameManager.Instance || !GameManager.Instance.IsPlaying) return;
-            bool groundedBeforeMove = controller.isGrounded && HasFootSupport();
-            if (groundedBeforeMove) { groundedGrace = .12f; jumpsRemaining = 2; } else groundedGrace -= Time.deltaTime;
-            if (groundedBeforeMove && verticalSpeed < 0) verticalSpeed = -2f;
-            Vector2 input = Vector2.ClampMagnitude(DemoInput.Move, 1);
+            var game = GameManager.Instance;
+            bool canAct = game && game.IsPlaying && !Busy && Health > 0;
+            float dt = Time.deltaTime;
+            if (game && game.State == GameManager.GameState.Paused) return;
+
+            RidePlatform();
+
+            bool grounded = controller.isGrounded;
+            coyote = grounded ? coyoteTime : Mathf.Max(0, coyote - dt);
+            if (canAct && DemoInput.Jump) buffer = jumpBufferTime; else buffer = Mathf.Max(0, buffer - dt);
+
+            Vector2 input = canAct ? Vector2.ClampMagnitude(DemoInput.Move, 1) : Vector2.zero;
             Vector3 forward = cameraTransform ? Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized : transform.forward;
+            if (forward.sqrMagnitude < .01f) forward = transform.forward;
             Vector3 right = Vector3.Cross(Vector3.up, forward);
             Vector3 direction = forward * input.y + right * input.x;
-            bool jumpPressed = DemoInput.Jump;
-            if (jumpPressed) jumpBuffer = .15f;
-            else jumpBuffer -= Time.deltaTime;
-            if (direction.sqrMagnitude > .01f)
+            bool sprint = canAct && DemoInput.Sprint && input.sqrMagnitude > .1f;
+            Vector3 target = direction * (sprint ? runSpeed : walkSpeed);
+            float accel = acceleration * (grounded ? 1 : airControl);
+            planar = Vector3.MoveTowards(planar, target, accel * dt);
+
+            if (direction.sqrMagnitude > .001f)
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), 1 - Mathf.Exp(-turnSharpness * dt));
+
+            if (buffer > 0 && coyote > 0)
             {
-                float angle = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
-                transform.rotation = Quaternion.Euler(0, Mathf.SmoothDampAngle(transform.eulerAngles.y, angle, ref turnVelocity, turnSmoothTime), 0);
+                vertical = Mathf.Sqrt(jumpHeight * -2f * gravity);
+                buffer = coyote = 0; grounded = false; platform = null;
+                if (animator) animator.SetTrigger(JumpId);
+                AudioDirector.Instance?.PlayAt(Sfx.Jump, transform.position, .55f, Random.Range(.95f, 1.05f));
             }
-            if (jumpBuffer > 0 && jumpsRemaining > 0 && (groundedGrace > 0 || jumpsRemaining < 2))
+            if (grounded && vertical < 0) vertical = -3f;
+            vertical = Mathf.Max(vertical + gravity * dt, -40f);
+            knockback = Vector3.MoveTowards(knockback, Vector3.zero, 16f * dt);
+
+            controller.Move((planar + knockback + Vector3.up * vertical) * dt);
+            if ((controller.collisionFlags & CollisionFlags.Above) != 0 && vertical > 0) vertical = 0;
+            grounded = controller.isGrounded;
+
+            airTime = grounded ? 0 : airTime + dt;
+            if (grounded && !wasGrounded)
             {
-                bool secondJump = jumpsRemaining == 1;
-                verticalSpeed = Mathf.Sqrt(jumpHeight * -2f * gravity) * (secondJump ? 1.08f : 1f);
-                jumpsRemaining--; jumpBuffer = 0; groundedGrace = 0;
-                if (secondJump) { doubleJumpPose = .55f; if (GameManager.Instance.ui) GameManager.Instance.ui.Notify("DOUBLE JUMP", 1.2f); }
+                float impact = -vertical;
+                if (animator) animator.SetTrigger(LandId);
+                AudioDirector.Instance?.PlayAt(Sfx.Land, transform.position, Mathf.Clamp01(.3f + impact * .05f));
+                if (impact > 9 && game && game.cameraRig) game.cameraRig.AddShake(.06f, .15f);
             }
-            verticalSpeed += gravity * Time.deltaTime;
-            Vector3 targetVelocity = direction * (DemoInput.Sprint ? runSpeed : walkSpeed);
-            planarVelocity = Vector3.MoveTowards(planarVelocity, targetVelocity, acceleration * Time.deltaTime);
-            controller.Move((planarVelocity + Vector3.up * verticalSpeed) * Time.deltaTime);
-            if ((controller.collisionFlags & CollisionFlags.Above) != 0 && verticalSpeed > 0) verticalSpeed = 0;
-            bool groundedNow = controller.isGrounded && HasFootSupport();
-            if (!wasGrounded && groundedNow)
+            if (grounded && planar.magnitude > .8f)
             {
-                landingPulse = 1f;
-                EmitFootstep(true);
-                if (FeedbackManager.Instance) FeedbackManager.Instance.Land(Mathf.Abs(verticalSpeed));
+                stepClock += dt * planar.magnitude;
+                if (stepClock >= 2.1f) { stepClock = 0; Footstep(); }
             }
-            landingPulse = Mathf.MoveTowards(landingPulse, 0, Time.deltaTime * 3.5f);
-            doubleJumpPose = Mathf.MoveTowards(doubleJumpPose, 0, Time.deltaTime * 2.6f);
-            AnimateLimbs(direction.magnitude, groundedNow);
-            wasGrounded = groundedNow;
-            if (groundedNow && planarVelocity.magnitude > .9f)
+            wasGrounded = grounded;
+
+            if (animator)
             {
-                footstepClock += Time.deltaTime;
-                float interval = DemoInput.Sprint ? .32f : .46f;
-                if (footstepClock >= interval) { footstepClock = 0; EmitFootstep(false); }
+                animator.SetFloat(SpeedId, Mathf.Clamp01(planar.magnitude / runSpeed), .1f, dt);
+                animator.SetBool(GroundedId, grounded || airTime < .12f);
+                animator.SetFloat(VerticalId, vertical);
             }
-            else footstepClock = 0;
-            if (transform.position.y < -10 && GameManager.Instance) GameManager.Instance.HandlePlayerFall(this);
+
+            if (transform.position.y < killHeight && game) game.PlayerFell();
         }
-        void AnimateLimbs(float inputMagnitude, bool grounded)
+
+        void RidePlatform()
         {
-            if (!leftArm) leftArm = transform.Find("Left sleeve");
-            if (!rightArm) rightArm = transform.Find("Right sleeve");
-            if (!leftLeg) leftLeg = transform.Find("Left trouser leg");
-            if (!rightLeg) rightLeg = transform.Find("Right trouser leg");
-            float phase = Time.time * (DemoInput.Sprint ? 11f : 7f);
-            float stride = grounded ? Mathf.Sin(phase) * Mathf.Clamp01(inputMagnitude) * (DemoInput.Sprint ? 32f : 22f) : 0f;
-            float jumpPose = !grounded ? (verticalSpeed > 0 ? -28f : 22f) : -landingPulse * 15f;
-            PoseLimb(leftArm, -stride * .7f + jumpPose, doubleJumpPose * 28f, 12);
-            PoseLimb(rightArm, stride * .7f + jumpPose, -doubleJumpPose * 28f, 12);
-            PoseLimb(leftLeg, stride - doubleJumpPose * 18f, 0, 14);
-            PoseLimb(rightLeg, -stride - doubleJumpPose * 18f, 0, 14);
-        }
-        static void PoseLimb(Transform limb, float xAngle, float zAngle, float smoothing)
-        {
-            if (!limb) return;
-            Quaternion target = Quaternion.Euler(xAngle, 0, zAngle);
-            limb.localRotation = Quaternion.Slerp(limb.localRotation, target, 1 - Mathf.Exp(-smoothing * Time.deltaTime));
-        }
-        void EmitFootstep(bool landing)
-        {
-            Vector3 origin = transform.position + Vector3.up * .2f;
-            if (!Physics.Raycast(origin, Vector3.down, out var hit, 1.7f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
-            if (!landing && footstepSource && forestStepClip)
+            // Follow whatever kinematic platform we stand on (moving platforms, rotating rings).
+            if (platform)
             {
-                string surface = hit.collider.name.ToLowerInvariant();
-                footstepSource.pitch = surface.Contains("stone") || surface.Contains("ledge") ? .88f : surface.Contains("wood") || surface.Contains("log") ? 1.08f : 1f;
-                footstepSource.PlayOneShot(forestStepClip);
+                Vector3 newWorld = platform.TransformPoint(platformLocalPos);
+                Vector3 delta = newWorld - transform.position;
+                Quaternion rotDelta = platform.rotation * Quaternion.Inverse(platformLastRot);
+                if (delta.sqrMagnitude > 0 && delta.sqrMagnitude < 4) controller.Move(delta);
+                transform.rotation = Quaternion.Euler(0, rotDelta.eulerAngles.y, 0) * transform.rotation;
             }
-            if (footstepPuff) { footstepPuff.transform.position = hit.point; footstepPuff.Play(); }
+            platform = null;
+            if (!controller.isGrounded) return;
+            if (Physics.Raycast(transform.position + Vector3.up * .3f, Vector3.down, out var hit, .6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                var mover = hit.collider.GetComponentInParent<MovingPlatform>();
+                if (mover)
+                {
+                    platform = mover.transform;
+                    platformLocalPos = platform.InverseTransformPoint(transform.position);
+                    platformLastRot = platform.rotation;
+                }
+            }
         }
-        static AudioClip MakeForestStepClip()
+
+        void LateUpdate()
         {
-            const int rate = 16000, count = 2400;
-            var data = new float[count];
-            for (int i = 0; i < count; i++) { float t = i / (float)rate; float envelope = Mathf.Exp(-t * 43f); float noise = Mathf.Sin(i * 17.31f) * Mathf.Sin(i * 7.17f); data[i] = (noise * .55f + Mathf.Sin(t * 2 * Mathf.PI * 95) * .45f) * envelope * .18f; }
-            var clip = AudioClip.Create("Soft forest footstep", count, 1, rate, false); clip.SetData(data, 0); return clip;
+            if (platform) { platformLocalPos = platform.InverseTransformPoint(transform.position); platformLastRot = platform.rotation; }
         }
-        ParticleSystem MakeFootstepParticles()
+
+        void Footstep()
         {
-            var obj = new GameObject("Forest footfall dust"); obj.transform.SetParent(transform, false); obj.transform.localPosition = Vector3.zero;
-            var ps = obj.AddComponent<ParticleSystem>(); ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); var main = ps.main; main.playOnAwake = false; main.loop = false; main.duration = .35f; main.startLifetime = new ParticleSystem.MinMaxCurve(.2f, .42f); main.startSpeed = new ParticleSystem.MinMaxCurve(.25f, .8f); main.startSize = new ParticleSystem.MinMaxCurve(.04f, .12f); main.startColor = new Color(.62f, .69f, .52f, .45f); main.maxParticles = 24;
-            var emission = ps.emission; emission.rateOverTime = 0; emission.SetBursts(new[] { new ParticleSystem.Burst(0, 7) }); var shape = ps.shape; shape.shapeType = ParticleSystemShapeType.Cone; shape.angle = 22; shape.radius = .12f;
-            var renderer = ps.GetComponent<ParticleSystemRenderer>(); var mat = Resources.Load<Material>("LostKingdomSpark"); if (mat) renderer.sharedMaterial = mat;
-            return ps;
+            if (!Physics.Raycast(transform.position + Vector3.up * .3f, Vector3.down, out var hit, 1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
+            string n = (hit.collider.sharedMaterial ? hit.collider.sharedMaterial.name : hit.collider.name).ToLowerInvariant();
+            bool stone = n.Contains("stone") || n.Contains("rock") || n.Contains("ledge") || n.Contains("plate") || n.Contains("floor") || n.Contains("stair") || n.Contains("bridge") || n.Contains("platform");
+            AudioDirector.Instance?.PlayAt(stone ? Sfx.FootstepStone : Sfx.Footstep, hit.point, stone ? .32f : .4f, Random.Range(.88f, 1.12f), 18);
         }
-        bool HasFootSupport()
-        {
-            // CharacterController can report grounded while its capsule is only brushing a platform's side.
-            // Require the feet center to have a solid surface directly underneath before resetting jumps or cancelling gravity.
-            float bottom = controller.center.y - controller.height * .5f;
-            Vector3 origin = transform.TransformPoint(new Vector3(controller.center.x, bottom + .22f, controller.center.z));
-            return Physics.Raycast(origin, Vector3.down, out RaycastHit hit, .34f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                && hit.normal.y >= .65f;
-        }
+
         void OnControllerColliderHit(ControllerColliderHit hit)
         {
-            var platform = hit.collider.GetComponentInParent<CrumblingPlatform>(); if (platform && hit.normal.y > .55f) platform.StepOn();
+            var crumbling = hit.collider.GetComponentInParent<CrumblingPlatform>(); if (crumbling && hit.normal.y > .55f) crumbling.StepOn();
             var obstacle = hit.collider.GetComponentInParent<SwingingObstacle>(); if (obstacle) obstacle.Hit(transform);
+            var hazard = hit.collider.GetComponentInParent<Hazard>(); if (hazard) hazard.Touch(hit.collider);
+            var push = hit.collider.GetComponentInParent<PushableBlock>();
+            if (push && Mathf.Abs(hit.normal.y) < .3f && controller.isGrounded && planar.magnitude > .5f) push.Push(-hit.normal, this);
         }
-        public void Respawn(Vector3 position)
+
+        // ---------------- public API ----------------
+        public void TriggerInteract(float lockSeconds = .6f) { if (animator) animator.SetTrigger(InteractId); Lock(lockSeconds); }
+        public void TriggerCollect(float lockSeconds = 1.4f) { if (animator) animator.SetTrigger(CollectId); Lock(lockSeconds); }
+        public void Lock(float seconds) { busyUntil = Mathf.Max(busyUntil, Time.time + seconds); planar = Vector3.zero; }
+        public void FaceTowards(Vector3 point) { Vector3 d = point - transform.position; d.y = 0; if (d.sqrMagnitude > .01f) transform.rotation = Quaternion.LookRotation(d); }
+        public void ApplyKnockback(Vector3 impulse) { knockback += new Vector3(impulse.x, 0, impulse.z); vertical = Mathf.Max(vertical, impulse.y); }
+
+        /// <summary>Deals damage; returns false while briefly invulnerable after a previous hit.</summary>
+        public bool Damage(int amount, Vector3 from, float push = 6f)
+        {
+            if (Health <= 0 || Time.time < invulnerableUntil) return false;
+            invulnerableUntil = Time.time + 1.1f;
+            Health = Mathf.Max(0, Health - amount);
+            Vector3 dir = transform.position - from; dir.y = 0;
+            if (dir.sqrMagnitude < .01f) dir = -transform.forward;
+            ApplyKnockback(dir.normalized * push + Vector3.up * 3.5f);
+            if (animator) { animator.SetTrigger(HitId); }
+            AudioDirector.Instance?.PlayAt(Sfx.Hurt, transform.position, .8f);
+            var game = GameManager.Instance;
+            if (game) game.OnPlayerDamaged(Health);
+            if (Health <= 0 && animator) animator.SetBool(DeadId, true);
+            return true;
+        }
+
+        public void Heal() { Health = maxHealth; if (animator) animator.SetBool(DeadId, false); }
+
+        public void Teleport(Vector3 position, Quaternion? rotation = null)
         {
             controller.enabled = false;
-            transform.position = position; Physics.SyncTransforms(); controller.enabled = true; verticalSpeed = 0; planarVelocity = Vector3.zero; jumpsRemaining = 2; groundedGrace = jumpBuffer = footstepClock = 0; wasGrounded = false;
+            transform.position = position;
+            if (rotation.HasValue) transform.rotation = rotation.Value;
+            Physics.SyncTransforms();
+            controller.enabled = true;
+            planar = knockback = Vector3.zero; vertical = 0; coyote = buffer = 0; platform = null; wasGrounded = true;
         }
-        public void ApplyKnockback(Vector3 impulse) { planarVelocity += new Vector3(impulse.x, 0, impulse.z); verticalSpeed = Mathf.Max(verticalSpeed, impulse.y); }
+
+        public void Respawn(Vector3 position) => Teleport(position);
     }
+
+    /// <summary>Marker for colliders that must never become a respawn point (hazards, crumbling stones).</summary>
+    public interface IUnsafeGround { }
 }

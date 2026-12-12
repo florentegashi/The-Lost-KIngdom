@@ -27,7 +27,7 @@ namespace LostKingdom
         void Start()
         {
             Time.timeScale = 1;
-            GameManager.LockCursor(false);
+            Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
             AudioDirector.Ensure();
             AudioDirector.Prewarm(Music.Menu, Ambience.Night);
             AudioDirector.Prewarm(Music.Victory, Ambience.Forest);
