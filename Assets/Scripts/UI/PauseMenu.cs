@@ -3,6 +3,6 @@ namespace LostKingdom
 {
     public class PauseMenu : MonoBehaviour
     {
-        void Update() { if (DemoInput.Pause) GameManager.Instance.Pause(GameManager.Instance.State != GameManager.GameState.Paused); }
+        void Update() { if (GameManager.Instance && DemoInput.Pause) GameManager.Instance.Pause(GameManager.Instance.State != GameManager.GameState.Paused); }
     }
 }

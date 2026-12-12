@@ -58,6 +58,8 @@ namespace LostKingdom
         static AudioClip mysticForestAmbience;
         static LightFragment fragmentFour, fragmentFive;
         static readonly float[] Sections = { 100f, 112f, 124f, 139f };
+        const string AbyssAtmosphereName = "Mystic Forest abyss atmosphere v2";
+        const string ForestDressingName = "Mystic Forest visual dressing";
 
         public static void Build()
         {
@@ -66,7 +68,10 @@ namespace LostKingdom
                 FixWalkingColliders();
                 UpgradeForestRoadVisuals();
                 UpgradePoisonMushroomVisuals();
+                ApplyMysticForestAbyssRedesign();
                 ConfigureMysticGate();
+                BuildExitPortal();
+                BuildOptionalChallenges();
                 StartMysticAmbience();
                 return;
             }
@@ -87,10 +92,52 @@ namespace LostKingdom
             BuildTerrain(); BuildRoute(); BuildShrineClimb(); BuildPoisonMushrooms(); BuildAdventurer(); BuildFloorDetails();
             BuildVisualDressing(); BuildKeyObjectVisuals(); BuildAtmosphere();
             FixWalkingColliders();
+            ApplyMysticForestAbyssRedesign();
             UpgradeForestRoadVisuals();
             UpgradePoisonMushroomVisuals();
             ConfigureMysticGate();
+            BuildExitPortal();
+            BuildOptionalChallenges();
             StartMysticAmbience();
+        }
+
+        static void BuildOptionalChallenges()
+        {
+            if (GameObject.Find("Optional crumbling route")) return;
+            var root = new GameObject("Optional crumbling route").transform;
+            root.position = new Vector3(0, 0, 0);
+            var stones = new[] { new Vector3(4.5f, 2.8f, 128f), new Vector3(7.8f, 3.45f, 131.4f) };
+            for (int i = 0; i < stones.Length; i++)
+            {
+                var platform = GameObject.CreatePrimitive(PrimitiveType.Cube); platform.name = "Crumbling side stone " + (i + 1); platform.transform.position = stones[i]; platform.transform.localScale = new Vector3(3.2f, .7f, 3.2f); platform.GetComponent<Renderer>().sharedMaterial = Material("Ancient stone", new Color(.25f, .32f, .34f));
+                platform.AddComponent<CrumblingPlatform>(); platform.transform.SetParent(root, true);
+            }
+            var log = GameObject.CreatePrimitive(PrimitiveType.Capsule); log.name = "Oscillating vine log"; log.transform.position = new Vector3(7.8f, 5.4f, 132f); log.transform.rotation = Quaternion.Euler(0, 0, 90); log.transform.localScale = new Vector3(.38f, 2.3f, .38f); log.GetComponent<Renderer>().sharedMaterial = Material("Vine-dark wood", new Color(.19f, .12f, .075f));
+            var swing = log.AddComponent<SwingingObstacle>(); swing.angle = 28; swing.frequency = .8f; swing.swingAxis = Vector3.forward;
+            log.transform.SetParent(root, true);
+        }
+
+        static void BuildExitPortal()
+        {
+            if (GameObject.Find("Level 2 Portal")) return;
+            var portal = new GameObject("Level 2 Portal"); portal.transform.position = new Vector3(0, 8.7f, 188);
+            var script = portal.AddComponent<LevelExitPortal>();
+            var trigger = portal.AddComponent<BoxCollider>(); trigger.size = new Vector3(4.4f, 5.4f, 2.2f); trigger.center = new Vector3(0, 2.5f, 0);
+            var glow = Material("Awakened portal glow", new Color(.55f, .75f, 1f), new Color(.25f, .5f, 1f));
+            var frame = Material("Portal frame stone", new Color(.22f, .3f, .31f), new Color(.08f, .22f, .24f));
+            var visuals = new GameObject("Portal visuals"); visuals.transform.SetParent(portal.transform, false); script.activeVisuals = visuals;
+            void Block(string name, Vector3 pos, Vector3 size, Material material)
+            {
+                var piece = GameObject.CreatePrimitive(PrimitiveType.Cube); piece.name = name; piece.transform.SetParent(visuals.transform, false); piece.transform.localPosition = pos; piece.transform.localScale = size; piece.GetComponent<Renderer>().sharedMaterial = material;
+                var collider = piece.GetComponent<Collider>(); if (collider) DestroyGenerated(collider);
+            }
+            Block("Portal left pillar", new Vector3(-2.15f, 2.45f, 0), new Vector3(.6f, 5.1f, .55f), frame);
+            Block("Portal right pillar", new Vector3(2.15f, 2.45f, 0), new Vector3(.6f, 5.1f, .55f), frame);
+            Block("Portal crown", new Vector3(0, 5.05f, 0), new Vector3(4.8f, .65f, .65f), frame);
+            Block("Portal light", new Vector3(0, 2.55f, .18f), new Vector3(3.6f, 4.25f, .12f), glow);
+            var lightObject = new GameObject("Portal light source"); lightObject.transform.SetParent(visuals.transform, false); lightObject.transform.localPosition = new Vector3(0, 2.5f, -.5f);
+            var light = lightObject.AddComponent<Light>(); light.type = LightType.Point; light.color = new Color(.45f, .72f, 1f); light.intensity = 3; light.range = 9;
+            visuals.SetActive(false);
         }
 
         static void ConfigureMysticGate()
@@ -258,27 +305,6 @@ namespace LostKingdom
 
             var path = GameObject.Find("Continuous winding forest path");
             if (path && path.TryGetComponent<Renderer>(out var pathRenderer)) pathRenderer.enabled = false;
-            BuildTrailEdgeRoots();
-        }
-
-        static void BuildTrailEdgeRoots()
-        {
-            if (GameObject.Find("Forest trail edge roots")) return;
-            var details = new GameObject("Forest trail edge roots").transform;
-            var bark = Material("Rootwood detail", new Color(.16f, .095f, .065f));
-            Random.InitState(63917);
-            for (int i = 0; i < 18; i++)
-            {
-                float z = Random.Range(4.5f, 92f);
-                float center = TrailX(z) + (Mathf.PerlinNoise(z * .035f, 31f) - .5f) * .9f;
-                float halfWidth = 3.15f + Mathf.PerlinNoise(z * .09f, 17f) * .85f;
-                float side = i % 2 == 0 ? -1f : 1f;
-                float run = Random.Range(.55f, 1.15f);
-                Vector3 start = new Vector3(center + side * (halfWidth - Random.Range(.55f, .95f)), .03f, z - run * .5f);
-                Vector3 end = new Vector3(center + side * (halfWidth + .12f), .024f, z + run * .5f);
-                CreateTaperedSegment("Low exposed trail root", details, start, end, Random.Range(.022f, .034f), .012f, bark, 5);
-            }
-            CombineVisualMeshes(details);
         }
 
         static Material CreateForestRoadMaterial()
@@ -412,6 +438,50 @@ namespace LostKingdom
             // Already-repaired boxes are refreshed too, so repeated startup calls stay idempotent.
             foreach (var platform in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include))
                 if (IsFloatingPlatform(platform.name)) ConfigureFloatingPlatform(platform.gameObject);
+
+            RepairSolidRockColliders();
+        }
+
+        /// <summary>Gives visible, irregular rock props a solid convex hull while leaving walkable ledges on their fitted boxes.</summary>
+        public static void RepairSolidRockColliders()
+        {
+            foreach (var rock in Object.FindObjectsByType<Transform>())
+            {
+                string name = rock.name.ToLowerInvariant();
+                if (!(name.Contains("rock") || name.Contains("stone") || name.Contains("boulder") || name.Contains("outcrop"))) continue;
+                if (name.Contains("ledge") || name.Contains("shelf") || name.Contains("door") || name.Contains("rune")) continue;
+                var filter = rock.GetComponent<MeshFilter>();
+                var renderer = rock.GetComponent<MeshRenderer>();
+                if (!filter || !filter.sharedMesh || !renderer || !renderer.enabled) continue;
+
+                var collider = rock.GetComponent<Collider>();
+                if (collider)
+                {
+                    collider.enabled = true;
+                    collider.isTrigger = false;
+                    if (collider is MeshCollider existingMesh && existingMesh.sharedMesh == filter.sharedMesh)
+                        existingMesh.convex = true;
+                    continue;
+                }
+
+                int triangleCount = filter.sharedMesh.triangles.Length / 3;
+                if (triangleCount <= 255)
+                {
+                    var hull = rock.gameObject.AddComponent<MeshCollider>();
+                    hull.sharedMesh = filter.sharedMesh;
+                    hull.convex = true;
+                    hull.isTrigger = false;
+                }
+                else
+                {
+                    // High-resolution rocks use a close, slightly inset local-space box instead of an expensive mesh hull.
+                    Bounds bounds = filter.sharedMesh.bounds;
+                    var box = rock.gameObject.AddComponent<BoxCollider>();
+                    box.center = bounds.center;
+                    box.size = new Vector3(bounds.size.x * .88f, bounds.size.y * .96f, bounds.size.z * .88f);
+                    box.isTrigger = false;
+                }
+            }
         }
 
         static bool IsFloatingPlatform(string name) => name == "Ravine climbing ledge" || name == "Gate approach ledge"
@@ -439,7 +509,7 @@ namespace LostKingdom
             foreach (var transform in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include))
                 if (transform.name == "Shrine ascent ledge" || transform.name == "Double jump cliff shelf") shrine.Add(transform);
             shrine.Sort((a, b) => a.position.z.CompareTo(b.position.z));
-            float[] expectedZ = { 165.4f, 168.4f, 171.4f, 174.4f, 179f };
+            float[] expectedZ = { 165.4f, 168.6f, 171.8f, 175.0f, 179f };
             for (int i = 0; i < Mathf.Min(shrine.Count, expectedZ.Length); i++)
                 if (Mathf.Abs(shrine[i].position.z - expectedZ[i]) > .01f) return true;
             return false;
@@ -451,9 +521,9 @@ namespace LostKingdom
             foreach (var transform in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include))
                 if (transform.name == "Shrine ascent ledge" || transform.name == "Double jump cliff shelf") platforms.Add(transform);
             platforms.Sort((a, b) => a.position.z.CompareTo(b.position.z));
-            float[] x = { .4f, -1.1f, 1.2f, -1.35f, 4.4f };
-            float[] y = { 4.2f, 4.82f, 5.44f, 6.06f, 6.9f };
-            float[] z = { 165.4f, 168.4f, 171.4f, 174.4f, 179f };
+            float[] x = { 1.2f, -1.8f, 2.0f, -1.8f, 2.5f };
+            float[] y = { 4.2f, 4.9f, 5.6f, 6.3f, 7.2f };
+            float[] z = { 165.4f, 168.6f, 171.8f, 175.0f, 179f };
             for (int i = 0; i < Mathf.Min(platforms.Count, z.Length); i++)
                 platforms[i].position = new Vector3(x[i], y[i], z[i]);
         }
@@ -465,7 +535,7 @@ namespace LostKingdom
             if (name == "Mushroom shelf") return new Vector2(2f, 2f);
             if (name == "Gate approach ledge") return new Vector2(3.2f, 3.1f);
             if (name == "Double jump cliff shelf") return new Vector2(3.3f, 3.3f);
-            if (name == "Shrine ascent ledge") return new Vector2(3.45f, 2.7f);
+            if (name == "Shrine ascent ledge") return new Vector2(3.7f, 3.05f);
             if (z < 124f) return new Vector2(3.15f, 3.3f);
             if (z < 139f) return new Vector2(3.35f, 3.2f);
             return new Vector2(3.3f, 3.3f);
@@ -616,20 +686,55 @@ namespace LostKingdom
             }
         }
 
+        public static bool NeedsMysticForestAbyssRedesign() => !GameObject.Find(AbyssAtmosphereName);
+
+        public static void ApplyMysticForestAbyssRedesign()
+        {
+            if (!GameObject.Find("Mystic Forest ravine") || GameObject.Find(AbyssAtmosphereName)) return;
+
+            // Earlier iterations dressed the chasm rims with trees, rock faces, shelves and
+            // waterfalls. Remove those scene objects but leave route platforms and mechanics.
+            var oldDressing = GameObject.Find(ForestDressingName);
+            if (oldDressing) DestroyGenerated(oldDressing);
+            var oldGrove = GameObject.Find("Mystic Forest outer grove");
+            if (oldGrove) DestroyGenerated(oldGrove);
+
+            var transforms = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include);
+            foreach (var item in transforms)
+            {
+                if (!item) continue;
+                Vector3 p = item.position;
+                if (p.z < 98f || p.z >= 182f || Mathf.Abs(p.x) > 50f) continue;
+                string n = item.name.ToLowerInvariant();
+                bool tree = n == "pinetree" || n == "low-poly pine" || n.Contains("forest tree variation");
+                bool debris = n == "rock" || n == "mossy boulder" || n == "bush" || n == "fern cluster" ||
+                    n == "ravine rock face" || n == "ravine slate outcrop" || n == "shrine chasm cliff wall" ||
+                    n == "silver-blue waterfall ribbon";
+                if (tree || debris) DestroyGenerated(item.gameObject);
+            }
+
+            // These two decorative shelves are outside the traversable route and expose
+            // broad terrain silhouettes on either side of the upper floating platforms.
+            foreach (var item in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include))
+                if (item && (item.name == "Shrine west shelf" || item.name == "Shrine west shelf natural surface" ||
+                             item.name == "Shrine east shelf" || item.name == "Shrine east shelf natural surface"))
+                    DestroyGenerated(item.gameObject);
+
+            BuildVisualDressing();
+            BuildAbyssFogAtmosphere();
+        }
+
         // The following additions are visual-only: every generated object has no collider
         // and is kept under one scene hierarchy group, away from gameplay references.
         static void BuildVisualDressing()
         {
-            var root = new GameObject("Mystic Forest visual dressing").transform;
+            var root = new GameObject(ForestDressingName).transform;
             var rootBark = Material("Rootwood detail", new Color(.16f, .095f, .065f));
             var fernGreen = Material("Fern jade", new Color(.09f, .31f, .21f));
             var fernLight = Material("Fern tips", new Color(.25f, .48f, .29f));
             var flowerBlue = Material("Moonflower", new Color(.25f, .62f, .72f), new Color(.08f, .32f, .5f));
-            var waterGlow = Material("Waterfall glow", new Color(.09f, .36f, .48f), new Color(.04f, .28f, .42f));
             var silhouette = Material("Distant silhouette", new Color(.035f, .075f, .12f));
             Random.InitState(49271);
-            BuildTreeVisuals(rootBark, fernGreen, fernLight);
-
             // Low ferns and moonflowers form loose groups along the forest floor and path edge.
             for (int i = 0; i < 145; i++)
             {
@@ -641,18 +746,6 @@ namespace LostKingdom
                 if (i % 3 == 0) CreateMoonflower(new Vector3(x + side * Random.Range(.5f, 1.5f), 0, z + Random.Range(-.6f, .6f)), flowerBlue, root);
             }
 
-            // Faceted, non-colliding cliff accents, plus two restrained waterfall ribbons.
-            for (int z = 106; z <= 158; z += 9)
-            {
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    Vector3 p = new Vector3(side * Random.Range(18.4f, 21.5f), Random.Range(.6f, 2.1f), z + Random.Range(-2f, 2f));
-                    CreateFacetedRock(p, new Vector3(Random.Range(2.5f, 4.4f), Random.Range(2f, 3.6f), Random.Range(2.2f, 4f)), stone, root);
-                }
-            }
-            CreateWaterfall(-19.7f, 121f, waterGlow, root);
-            CreateWaterfall(19.7f, 146f, waterGlow, root);
-
             // A small horizon composition peeks above the existing northern ridge.
             BuildHorizonSilhouette(silhouette, root);
             CombineVisualMeshes(root);
@@ -660,53 +753,11 @@ namespace LostKingdom
 
         public static void UpgradeTreeCanopies()
         {
-            if (!NeedsTreeCanopyUpgrade()) return;
-            BuildTreeVisuals(Material("Rootwood detail", new Color(.16f, .095f, .065f)),
-                Material("Fern jade", new Color(.09f, .31f, .21f)), Material("Fern tips", new Color(.25f, .48f, .29f)));
+            // Tree placement and visuals are authored from the Blender tree prefabs in the scene.
+            // Keep this runtime entry point for existing gameplay callers, but never respawn legacy trees.
         }
 
-        public static bool NeedsTreeCanopyUpgrade()
-        {
-            foreach (var tree in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include))
-                if ((tree.name == "PineTree" || tree.name == "Low-poly pine") && (tree.position.z < 98 || tree.position.z >= 182) && !tree.Find("Wind swept canopy"))
-                    return true;
-            return false;
-        }
-
-        static void BuildTreeVisuals(Material rootBark, Material fernGreen, Material fernLight)
-        {
-            Random.InitState(49271);
-            foreach (var tree in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include))
-            {
-                if ((tree.name != "PineTree" && tree.name != "Low-poly pine") || tree.position.z >= 98 && tree.position.z < 182) continue;
-                if (!tree.Find("Wind swept canopy"))
-                {
-                    foreach (Transform child in tree)
-                        if (child.name == "Faceted crown") child.gameObject.SetActive(false);
-                    var canopy = new GameObject("Wind swept canopy").transform; canopy.SetParent(tree, false);
-                    canopy.gameObject.AddComponent<ForestWindSway>();
-                    for (int tier = 0; tier < 4; tier++)
-                        CreateNeedleCrown(canopy, 3.0f + tier * 1.12f, 2.45f - tier * .48f, 2.5f - tier * .18f, tier, tier % 2 == 0 ? fernGreen : fernLight);
-                    CombineVisualMeshes(canopy);
-                }
-                if (tree.Find("Root and branch detail")) continue;
-                var detail = new GameObject("Root and branch detail").transform; detail.SetParent(tree, false);
-                for (int i = 0; i < 4; i++)
-                {
-                    float a = i * Mathf.PI * .5f + Random.Range(-.18f, .18f);
-                    Vector3 end = new Vector3(Mathf.Cos(a) * Random.Range(1.15f, 1.7f), -.04f, Mathf.Sin(a) * Random.Range(1.15f, 1.7f));
-                    CreateTaperedSegment("Twisted exposed root", detail, new Vector3(0, .26f, 0), end, .26f, .055f, rootBark, 6);
-                }
-                for (int i = 0; i < 2; i++)
-                {
-                    float a = Random.Range(0f, Mathf.PI * 2f);
-                    Vector3 start = new Vector3(0, Random.Range(2.1f, 2.8f), 0);
-                    Vector3 end = start + new Vector3(Mathf.Cos(a) * 1.55f, .65f, Mathf.Sin(a) * 1.55f);
-                    CreateTaperedSegment("Gnarled pine bough", detail, start, end, .14f, .055f, rootBark, 5);
-                }
-                CombineVisualMeshes(detail);
-            }
-        }
+        public static bool NeedsTreeCanopyUpgrade() => false;
 
         static void BuildKeyObjectVisuals()
         {
@@ -766,17 +817,78 @@ namespace LostKingdom
             }
             var floor = GameObject.Find("Forest entrance ground");
             if (floor && floor.TryGetComponent<Renderer>(out var floorRenderer)) floorRenderer.sharedMaterial.color = new Color(.09f, .19f, .14f);
-            var motes = new GameObject("Blue forest motes"); motes.transform.position = new Vector3(0, 3.5f, 80f);
+            var motes = new GameObject("Blue forest motes"); motes.transform.position = new Vector3(0, 3.5f, 47f);
             var particles = motes.AddComponent<ParticleSystem>();
             var main = particles.main; main.loop = true; main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.startLifetime = new ParticleSystem.MinMaxCurve(4f, 8f); main.startSpeed = new ParticleSystem.MinMaxCurve(.025f, .13f);
             main.startSize = new ParticleSystem.MinMaxCurve(.025f, .075f); main.startColor = new Color(.39f, .72f, .83f, .48f); main.maxParticles = 180;
             var emission = particles.emission; emission.rateOverTime = 16;
-            var shape = particles.shape; shape.shapeType = ParticleSystemShapeType.Box; shape.scale = new Vector3(86, 7, 166);
+            var shape = particles.shape; shape.shapeType = ParticleSystemShapeType.Box; shape.scale = new Vector3(86, 7, 88);
             var particleRenderer = particles.GetComponent<ParticleSystemRenderer>();
             var sparkMaterial = Resources.Load<Material>("LostKingdomSpark"); if (sparkMaterial) particleRenderer.sharedMaterial = sparkMaterial;
             particleRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             particles.Play();
+        }
+
+        static void BuildAbyssFogAtmosphere()
+        {
+            if (GameObject.Find(AbyssAtmosphereName)) return;
+            var root = new GameObject(AbyssAtmosphereName).transform;
+            var fogMaterial = CreateSoftFogParticleMaterial();
+            CreateAbyssFogLayer(root, fogMaterial, "Abyss fog near", -7.5f, 118f, 132, 340, new Color(.36f, .72f, .78f, .13f), 8.5f, 11.5f, 7.5f);
+            CreateAbyssFogLayer(root, fogMaterial, "Abyss fog middle", -16f, 145f, 98, 280, new Color(.37f, .59f, .71f, .12f), 13f, 18f, 6.5f);
+            CreateAbyssFogLayer(root, fogMaterial, "Abyss fog deep", -29f, 163f, 64, 220, new Color(.34f, .47f, .65f, .105f), 20f, 28f, 5.5f);
+
+            // Soft, shadowless lights tint the particle layers and reveal the island undersides.
+            CreateAbyssGlow(root, new Vector3(-12f, -4.8f, 128f), new Color(.3f, .72f, .82f), 1.15f, 24f);
+            CreateAbyssGlow(root, new Vector3(13f, -6.2f, 156f), new Color(.43f, .62f, .88f), 1.25f, 26f);
+        }
+
+        static void CreateAbyssFogLayer(Transform root, Material material, string label, float y, float z, int seed, int maxParticles, Color color, float minSize, float maxSize, float emissionRate)
+        {
+            var fog = new GameObject(label); fog.transform.SetParent(root, false); fog.transform.position = new Vector3(0, y, z);
+            var particles = fog.AddComponent<ParticleSystem>();
+            var main = particles.main; main.loop = true; main.playOnAwake = true; main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(25f, 38f); main.startSpeed = new ParticleSystem.MinMaxCurve(.015f, .09f);
+            main.startSize = new ParticleSystem.MinMaxCurve(minSize, maxSize); main.startColor = color; main.maxParticles = maxParticles;
+            main.scalingMode = ParticleSystemScalingMode.Hierarchy; main.cullingMode = ParticleSystemCullingMode.Automatic;
+            particles.useAutoRandomSeed = false; particles.randomSeed = (uint)seed;
+            var emission = particles.emission; emission.rateOverTime = emissionRate;
+            var shape = particles.shape; shape.shapeType = ParticleSystemShapeType.Box; shape.scale = new Vector3(48f, 2.5f, 94f);
+            var velocity = particles.velocityOverLifetime; velocity.enabled = true; velocity.space = ParticleSystemSimulationSpace.Local;
+            velocity.x = new ParticleSystem.MinMaxCurve(-.12f, .12f); velocity.y = new ParticleSystem.MinMaxCurve(-.018f, .018f); velocity.z = new ParticleSystem.MinMaxCurve(-.08f, .08f);
+            var noise = particles.noise; noise.enabled = true; noise.strength = .12f; noise.frequency = .08f; noise.scrollSpeed = .045f; noise.octaveCount = 1;
+            var renderer = particles.GetComponent<ParticleSystemRenderer>(); renderer.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
+            renderer.sharedMaterial = material; renderer.shadowCastingMode = ShadowCastingMode.Off; renderer.receiveShadows = false;
+        }
+
+        static Material CreateSoftFogParticleMaterial()
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit") ?? Shader.Find("Unlit/Transparent");
+            var material = new Material(shader) { name = "Mystic abyss soft fog particles" };
+            var texture = new Texture2D(64, 64, TextureFormat.RGBA32, false, true) { name = "Mystic abyss fog soft disc", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            for (int y = 0; y < 64; y++)
+                for (int x = 0; x < 64; x++)
+                {
+                    float dx = (x + .5f) / 32f - 1f, dy = (y + .5f) / 32f - 1f;
+                    float radius = Mathf.Sqrt(dx * dx + dy * dy);
+                    byte alpha = (byte)(Mathf.Pow(Mathf.Clamp01(1f - radius), 2.4f) * 255f);
+                    texture.SetPixel(x, y, new Color32(255, 255, 255, alpha));
+                }
+            texture.Apply(false, false);
+            if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
+            if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", texture);
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
+            if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); material.renderQueue = 3000;
+            return material;
+        }
+
+        static void CreateAbyssGlow(Transform root, Vector3 position, Color color, float intensity, float range)
+        {
+            var source = new GameObject("Abyss soft glow"); source.transform.SetParent(root, false); source.transform.position = position;
+            var light = source.AddComponent<Light>(); light.type = LightType.Point; light.color = color; light.intensity = intensity;
+            light.range = range; light.shadows = LightShadows.None; light.renderMode = LightRenderMode.ForcePixel;
         }
 
         static void CreateFern(Vector3 position, float scale, Material material, Transform parent)
@@ -811,38 +923,6 @@ namespace LostKingdom
             var obj = new GameObject("Moonlit fern"); obj.transform.SetParent(parent, true); obj.transform.position = position; obj.transform.rotation = parent.rotation;
             obj.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = obj.AddComponent<MeshRenderer>(); renderer.sharedMaterial = material; renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        }
-
-        static void CreateNeedleCrown(Transform parent, float y, float radius, float height, int tier, Material material)
-        {
-            const int sides = 9;
-            var vertices = new Vector3[sides * 2 + 1];
-            var triangles = new int[sides * 6];
-            vertices[sides * 2] = new Vector3(0, height, 0);
-            for (int i = 0; i < sides; i++)
-            {
-                float a = i * Mathf.PI * 2f / sides + tier * .23f;
-                float r = radius * Random.Range(.84f, 1.12f);
-                vertices[i] = new Vector3(Mathf.Cos(a) * r, Random.Range(-.18f, .18f), Mathf.Sin(a) * r);
-                vertices[sides + i] = new Vector3(Mathf.Cos(a) * r * .5f, height * .48f, Mathf.Sin(a) * r * .5f);
-                int next = (i + 1) % sides, t = i * 6;
-                triangles[t] = i; triangles[t + 1] = next; triangles[t + 2] = sides + i;
-                triangles[t + 3] = next; triangles[t + 4] = sides + next; triangles[t + 5] = sides + i;
-            }
-            // Add the crown tip faces as a second band.
-            var expanded = new int[triangles.Length + sides * 3]; triangles.CopyTo(expanded, 0);
-            for (int i = 0; i < sides; i++)
-            {
-                int next = (i + 1) % sides, t = triangles.Length + i * 3;
-                expanded[t] = sides + i; expanded[t + 1] = sides + next; expanded[t + 2] = sides * 2;
-            }
-            var mesh = new Mesh { name = "Irregular evergreen bough mesh" };
-            mesh.vertices = vertices; mesh.triangles = expanded; mesh.RecalculateNormals(); mesh.RecalculateBounds();
-            var obj = new GameObject("Layered evergreen boughs", typeof(MeshFilter), typeof(MeshRenderer));
-            obj.transform.SetParent(parent, false); obj.transform.localPosition = new Vector3(0, y, 0);
-            obj.GetComponent<MeshFilter>().sharedMesh = mesh; obj.GetComponent<MeshRenderer>().sharedMaterial = material;
-            obj.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-            obj.AddComponent<ForestWindSway>();
         }
 
         static void CreateMoonflower(Vector3 position, Material material, Transform parent)
@@ -1029,14 +1109,6 @@ namespace LostKingdom
                 item.gameObject.SetActive(false);
             }
 
-            // Dark, broken cliff faces frame the route and make the missing ground read as a ravine.
-            for (int z = 103; z <= 159; z += 8)
-            {
-                float height = 11 + Mathf.Sin(z * .17f) * 2f;
-                AddCliffMass(new Vector3(-27 - Mathf.Sin(z * .08f) * 3f, -1f, z), new Vector3(18, height, 13));
-                AddCliffMass(new Vector3(27 + Mathf.Sin(z * .07f) * 3f, -1f, z + 3f), new Vector3(18, height + 2, 15));
-            }
-
             // The gate remains the only passage through the old sanctuary wall.
             var dais = GameObject.Find("Crystal dais");
             if (dais) dais.transform.position = new Vector3(0, 8.4f, 179);
@@ -1076,10 +1148,6 @@ namespace LostKingdom
             }
 
             CreateRock("Gate approach ledge", new Vector3(.6f, 4.15f, 161.3f), 3.4f, 3.2f).transform.SetParent(route.transform, true);
-            AddCheckpoint(route.transform, "Ravine entrance", new Vector3(0, .15f, 0));
-            AddCheckpoint(route.transform, "Lower ravine", new Vector3(TrailX(112.1f) - .9f, 1.2f, 112.1f));
-            AddCheckpoint(route.transform, "Upper ravine", new Vector3(TrailX(139.1f) - 1.15f, 1.9f, 139.1f));
-            AddCheckpoint(route.transform, "Sanctuary approach", new Vector3(.6f, 4.3f, 161.3f));
             if (fragmentFour) PlaceFragment(fragmentFour, TrailX(119.1f) - .9f, 1.15f, 119.1f);
             if (fragmentFive) PlaceFragment(fragmentFive, TrailX(148.5f) - 1.15f, 2.95f, 148.5f);
             var marker = new GameObject("Double jump wayfinder"); marker.transform.position = new Vector3(TrailX(112) + 4.5f, 3f, 113f);
@@ -1089,36 +1157,15 @@ namespace LostKingdom
             var text = label.AddComponent<TextMesh>(); text.text = "SPACE  →  SPACE"; text.fontSize = 48; text.characterSize = .018f; text.anchor = TextAnchor.MiddleCenter; text.alignment = TextAlignment.Center; text.color = Color.white;
         }
 
-        static void AddCheckpoint(Transform parent, string label, Vector3 spawn)
-        {
-            var marker = new GameObject("Checkpoint - " + label);
-            marker.transform.SetParent(parent, true); marker.transform.position = spawn + Vector3.up * .4f;
-            var trigger = marker.AddComponent<BoxCollider>(); trigger.isTrigger = true; trigger.size = new Vector3(2.8f, 1.2f, 2.8f);
-            marker.AddComponent<ForestCheckpoint>().checkpointName = label;
-            var wisp = GameObject.CreatePrimitive(PrimitiveType.Sphere); wisp.name = "Checkpoint wisp";
-            wisp.transform.SetParent(marker.transform, false); wisp.transform.localPosition = Vector3.up * .38f;
-            wisp.transform.localScale = new Vector3(.24f, .44f, .24f);
-            wisp.GetComponent<Renderer>().sharedMaterial = Material("Checkpoint glow", new Color(.25f, .86f, .69f), new Color(.08f, .48f, .31f));
-            DestroyGenerated(wisp.GetComponent<Collider>());
-        }
-
-
         static void BuildShrineClimb()
         {
-            // Sheer walls keep the upper chasm enclosed; missing ground makes every missed jump fatal.
             var route = GameObject.Find("Mystic Forest ravine").transform;
-            for (int side = -1; side <= 1; side += 2)
-            {
-                var wall = GameObject.CreatePrimitive(PrimitiveType.Cube); wall.name = "Shrine chasm cliff wall";
-                wall.transform.position = new Vector3(side * 12.2f, 3.5f, 173); wall.transform.localScale = new Vector3(2.5f, 11, 18);
-                wall.GetComponent<Renderer>().sharedMaterial = stone;
-            }
-            float[] x = { .4f, -1.1f, 1.2f, -1.35f, 4.4f };
-            float[] z = { 165.4f, 168.4f, 171.4f, 174.4f, 179.0f };
-            float[] y = { 4.2f, 4.82f, 5.44f, 6.06f, 6.9f };
+            float[] x = { 1.2f, -1.8f, 2.0f, -1.8f, 2.5f };
+            float[] z = { 165.4f, 168.6f, 171.8f, 175.0f, 179.0f };
+            float[] y = { 4.2f, 4.9f, 5.6f, 6.3f, 7.2f };
             for (int i = 0; i < z.Length; i++)
             {
-                var rock = CreateRock(i == 4 ? "Double jump cliff shelf" : "Shrine ascent ledge", new Vector3(x[i], y[i], z[i]), i == 4 ? 3.3f : 3.45f, i == 4 ? 3.3f : 2.7f);
+                var rock = CreateRock(i == 4 ? "Double jump cliff shelf" : "Shrine ascent ledge", new Vector3(x[i], y[i], z[i]), i == 4 ? 3.6f : 3.7f, i == 4 ? 3.5f : 3.05f);
                 rock.transform.SetParent(route, true);
                 if (i == 2) CreateMushroomSide(route, x[i], y[i], z[i], 1);
             }
@@ -1337,7 +1384,7 @@ namespace LostKingdom
             for (int i = 0; i < 220; i++)
             {
                 float z = Random.Range(3f, 183f), x = Random.Range(-44f, 44f);
-                if (z >= 98 && z < 164 || z >= 164 && z < 182 && Mathf.Abs(x) < 13) continue;
+                if (z >= 98 && z < 182) continue;
                 if (Mathf.Abs(x - TrailX(z)) < 7) continue;
                 var fern = new GameObject("Fern cluster"); fern.transform.position = new Vector3(x, 0, z);
                 for (int blade = 0; blade < 4; blade++)
@@ -1399,7 +1446,8 @@ namespace LostKingdom
             if (!player) return;
             var effect = new GameObject("Poison spore burst"); effect.transform.SetParent(player, false); effect.transform.localPosition = Vector3.up * .9f;
             var particles = effect.AddComponent<ParticleSystem>();
-            var main = particles.main; main.loop = false; main.duration = .35f; main.startLifetime = .7f; main.startSpeed = 1.2f; main.startSize = .12f; main.startColor = new Color(1f, .12f, .5f, .85f);
+            particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = particles.main; main.playOnAwake = false; main.loop = false; main.duration = .35f; main.startLifetime = .7f; main.startSpeed = 1.2f; main.startSize = .12f; main.startColor = new Color(1f, .12f, .5f, .85f);
             var emission = particles.emission; emission.rateOverTime = 0; emission.SetBursts(new[] { new ParticleSystem.Burst(0, 18) });
             var shape = particles.shape; shape.shapeType = ParticleSystemShapeType.Sphere; shape.radius = .35f;
             var material = Resources.Load<Material>("LostKingdomSpark"); if (material) particles.GetComponent<ParticleSystemRenderer>().sharedMaterial = material;
@@ -1449,32 +1497,54 @@ namespace LostKingdom
     }
 
     [RequireComponent(typeof(Collider))]
-    [RequireComponent(typeof(Collider))]
-    public class PoisonMushroom : MonoBehaviour
+    public class PoisonMushroom : InteractionTarget
     {
-        static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
-        void OnTriggerEnter(Collider other)
+        readonly Dictionary<Transform, HashSet<Collider>> touchingColliders = new Dictionary<Transform, HashSet<Collider>>();
+        readonly HashSet<Transform> poisonedDuringContact = new HashSet<Transform>();
+        public override bool Available => false;
+        public override string Prompt => string.Empty;
+
+        // Poisonous mushrooms apply poison by contact; they are not E-key pickups.
+        public override void Interact() { }
+
+        protected override void OnTriggerEnter(Collider other) => TryPoisonPlayer(other);
+        void OnTriggerStay(Collider other) => TryPoisonPlayer(other);
+        protected override void OnTriggerExit(Collider other)
         {
-            if (!GameManager.Instance || !GameManager.Instance.IsPlaying) return;
-            var player = other.GetComponentInParent<PlayerMovement>();
-            if (!player) return;
-            GameManager.Instance.AddPoison(player.transform);
-            StartCoroutine(GlowBurst());
+            Transform actor = FindPlayer(other);
+            if (!actor || !touchingColliders.TryGetValue(actor, out var colliders)) return;
+            colliders.Remove(other);
+            if (colliders.Count != 0) return;
+            touchingColliders.Remove(actor);
+            poisonedDuringContact.Remove(actor);
         }
-        IEnumerator GlowBurst()
+
+        void TryPoisonPlayer(Collider other)
         {
-            var renderers = GetComponentsInChildren<Renderer>();
-            var block = new MaterialPropertyBlock();
-            for (float t = 0; t < .42f; t += Time.deltaTime)
+            Transform actor = FindPlayer(other);
+            if (!actor) return;
+
+            if (!touchingColliders.TryGetValue(actor, out var colliders))
             {
-                float strength = Mathf.Lerp(3.5f, 1.1f, t / .42f);
-                foreach (var renderer in renderers)
-                {
-                    renderer.GetPropertyBlock(block); block.SetColor(EmissionColor, new Color(1f, .08f, .42f) * strength); renderer.SetPropertyBlock(block);
-                }
-                yield return null;
+                colliders = new HashSet<Collider>();
+                touchingColliders.Add(actor, colliders);
             }
-            foreach (var renderer in renderers) renderer.SetPropertyBlock(null);
+            colliders.Add(other);
+            if (poisonedDuringContact.Contains(actor)) return;
+
+            var manager = GameManager.Instance;
+            if (!manager || !manager.IsPlaying) return;
+            if (!manager.AddPoison(actor)) return;
+            poisonedDuringContact.Add(actor);
+            if (FeedbackManager.Instance) FeedbackManager.Instance.MushroomPoisoned(manager.collectionAudio);
+        }
+
+        static Transform FindPlayer(Collider other)
+        {
+            var movement = other.GetComponentInParent<PlayerMovement>();
+            var realistic = other.GetComponentInParent<RealisticPlayerController>();
+            var mixamo = other.GetComponentInParent<MixamoPlayerController>();
+            return movement ? movement.transform : realistic ? realistic.transform : mixamo ? mixamo.transform : null;
         }
     }
 
@@ -1503,10 +1573,13 @@ namespace LostKingdom
                 if (crystalObject) crystal = crystalObject.transform;
             }
             var player = FindAnyObjectByType<PlayerMovement>();
+            var modern = FindAnyObjectByType<RealisticPlayerController>();
+            var mixamo = FindAnyObjectByType<MixamoPlayerController>();
             float target = LoudVolume;
-            if (player && crystal)
+            Transform playerTransform = player ? player.transform : modern ? modern.transform : mixamo ? mixamo.transform : null;
+            if (playerTransform && crystal)
             {
-                float distance = Vector3.Distance(player.transform.position, crystal.position);
+                float distance = Vector3.Distance(playerTransform.position, crystal.position);
                 float away = Mathf.Clamp01(distance / DistanceForFullVolume);
                 target = Mathf.Lerp(QuietVolume, LoudVolume, away * away);
             }
