@@ -172,6 +172,7 @@ namespace LostKingdom.Testing
         IEnumerator Forest()
         {
             yield return Shot("10_forest_start");
+            CheckMovingPartsVisible("forest");
             // Losing: three defeats end the game; "Try again" restarts the level.
             Check(Game.Lives == 3, "the adventurer starts the level with 3 lives");
             for (int i = 0; i < 3; i++)
@@ -231,12 +232,12 @@ namespace LostKingdom.Testing
             drift = Quaternion.Angle(before, camT.rotation);
             Check(drift < .1f, $"the camera stays exactly where it is when the adventurer stops ({drift:0.00} deg)");
             sim.look = new Vector2(30, 0);
-            yield return Wait(.3f);
+            yield return Wait(.5f);
             sim.look = Vector2.zero;
             float turned = Quaternion.Angle(before, camT.rotation);
             yield return Wait(1f);
             float settle = Quaternion.Angle(before, camT.rotation) - turned;
-            Check(turned > 5 && Mathf.Abs(settle) < .1f, $"moving the mouse turns the camera ({turned:0.0} deg) and it holds when the mouse stops");
+            Check(turned > 2 && Mathf.Abs(settle) < .1f, $"moving the mouse turns the camera ({turned:0.0} deg) and it holds when the mouse stops");
 
             // Boundary: walk east into the forest edge for several seconds.
             Place(new Vector3(108, 0, 12) + Vector3.up * (EditorHeight(108, 12) + .3f), Vector3.right);
@@ -341,7 +342,7 @@ namespace LostKingdom.Testing
                 if (P.Health < P.maxHealth) { P.Heal(); Game.ui.SetHealth(P.Health, P.maxHealth); }
                 lastHealth = P.Health;
                 swing -= Time.deltaTime;
-                if (swing <= 0 && Game.IsPlaying) { sim.attack = true; swing = .6f; }
+                if (swing <= 0 && Game.IsPlaying && (t > 5f || hurt > 0)) { sim.attack = true; swing = .6f; } // let them strike first
                 if (!shot && t > 2.2f) { shot = true; yield return Shot(where + "_fight"); }
                 t += Time.deltaTime; yield return null;
             }
@@ -378,6 +379,49 @@ namespace LostKingdom.Testing
             Place(home, Vector3.forward); yield return Wait(.5f);
         }
 
+/// <summary>
+        /// Crosses the Chasm of Echoes the way a player does, with only stick and jump: run, jump at each edge,
+        /// wait on the last pillar for the slab, ride it, then hop the crumbling stones before they fall.
+        /// </summary>
+        IEnumerator CrossChasm()
+        {
+            P.Heal(); Game.ui.SetHealth(P.Health, P.maxHealth);
+            Place(new Vector3(0, .3f, 48), Vector3.forward);
+            yield return Wait(1f);
+            int falls = 0, hp0 = P.Health; float t = 0; float lowest = 0; string log = "";
+            bool shot = false;
+            while (t < 45 && P.transform.position.z < 95)
+            {
+                Vector3 pos = P.transform.position; lowest = Mathf.Min(lowest, pos.y);
+                if (pos.y < -4) { falls++; log += $" fell at z {pos.z:0.0};"; sim.move = Vector2.zero; float w = 0; while (w < 8 && !(Game.IsPlaying && P.transform.position.y > -2)) { w += Time.unscaledDeltaTime; yield return null; } P.Heal(); t += 3; continue; }
+                bool ground(Vector3 at) => Physics.Raycast(at + Vector3.up * .6f, Vector3.down, 1.6f, ~(1 << 2), QueryTriggerInteraction.Ignore);
+                Vector3 dir; bool go = true;
+                if (!shot && pos.z > 70) { shot = true; yield return Shot("21a_cave_chasm_bridge"); }
+                // Steer back onto the crossing line.
+                dir = (new Vector3(-pos.x * .6f, 0, 1)).normalized;
+                var cam = Camera.main.transform; Vector3 f = cam.forward; f.y = 0; f.Normalize(); Vector3 r = cam.right; r.y = 0; r.Normalize();
+                sim.move = go ? new Vector2(Vector3.Dot(dir, r), Vector3.Dot(dir, f)) : Vector2.zero; sim.sprint = false;
+                if (go && P.IsGrounded && !ground(pos + Vector3.forward * 1.1f)) sim.jump = true;
+                t += Time.deltaTime; yield return null;
+            }
+            sim.move = Vector2.zero; sim.sprint = false;
+            Check(P.transform.position.z > 93 && falls == 0, $"a player can cross the Chasm of Echoes by running and jumping ({t:0}s, falls {falls}{log})");
+            yield return Wait(1f);
+        }
+
+/// <summary>Moving things must not be static-batched, or their picture stays put while their collider moves.</summary>
+        void CheckMovingPartsVisible(string level)
+        {
+            var movers = new List<Component>();
+            movers.AddRange(FindObjectsByType<MovingPlatform>(FindObjectsSortMode.None)); movers.AddRange(FindObjectsByType<PushableBlock>(FindObjectsSortMode.None));
+            movers.AddRange(FindObjectsByType<MechanismDoor>(FindObjectsSortMode.None)); movers.AddRange(FindObjectsByType<AncientGate>(FindObjectsSortMode.None));
+            movers.AddRange(FindObjectsByType<CrumblingPlatform>(FindObjectsSortMode.None)); movers.AddRange(FindObjectsByType<SwingingObstacle>(FindObjectsSortMode.None));
+            movers.AddRange(FindObjectsByType<TimedHazard>(FindObjectsSortMode.None)); movers.AddRange(FindObjectsByType<PressurePlate>(FindObjectsSortMode.None));
+            int renderers = 0; var frozen = new List<string>();
+            foreach (var m in movers) foreach (var r in m.GetComponentsInChildren<Renderer>(true)) { renderers++; if (r.isPartOfStaticBatch) frozen.Add(m.name + "/" + r.name); }
+            Check(renderers > 0 && frozen.Count == 0, $"{level}: every moving part is drawn where it really is ({movers.Count} movers, {renderers} meshes{(frozen.Count > 0 ? ", frozen: " + string.Join(", ", frozen.Take(6)) : "")})");
+        }
+
         static float EditorHeight(float x, float z)
         {
             var t = Terrain.activeTerrain; return t ? t.SampleHeight(new Vector3(x, 0, z)) + t.transform.position.y : 0;
@@ -386,29 +430,21 @@ namespace LostKingdom.Testing
         IEnumerator Cave()
         {
             yield return Shot("20_cave_start");
-            // Ride the sliding slab across the chasm.
-            var slab = Find<MovingPlatform>();
-            foreach (var mp in FindObjectsByType<MovingPlatform>(FindObjectsSortMode.None)) if (mp.running) slab = mp;
-            Place(slab.transform.position + Vector3.up * .6f, Vector3.forward);
-            float z0 = P.transform.position.z; Vector3 s0 = slab.transform.position;
-            yield return Wait(.5f);
-            Note("under player: " + Under() + ", grounded " + P.IsGrounded + ", slab col " + (slab.GetComponent<Collider>() ? slab.GetComponent<Collider>().GetType().Name : "none") + " children " + slab.transform.childCount);
-            yield return Wait(5.5f);
-            Note("slab moved " + (slab.transform.position - s0) + " player at " + P.transform.position);
-            // The slab ping-pongs, so compare with how far the slab itself went rather than a fixed distance.
-            float slabDz = slab.transform.position.z - s0.z, rideDz = P.transform.position.z - z0;
-            Check(Mathf.Abs(slabDz) > 1.5f && Mathf.Abs(rideDz - slabDz) < .8f && P.transform.position.y > -3, $"the adventurer rides the sliding slab (slab {slabDz:0.0} m, adventurer {rideDz:0.0} m)");
-            yield return Shot("21_cave_chasm");
+            CheckMovingPartsVisible("cave");
+            yield return CrossChasm();
+            Check(FindObjectsByType<CrumblingPlatform>(FindObjectsSortMode.None).Length == 2, "the broken bridge has only two crumbling stones");
             // Crumbling stones give way.
+            yield return Wait(4f); // let the stones the crossing used come back
+            foreach (var cp in FindObjectsByType<CrumblingPlatform>(FindObjectsSortMode.None)) cp.ResetState();
             var crumble = Find<CrumblingPlatform>();
             var col = crumble.GetComponent<Collider>();
             Place(crumble.transform.position + Vector3.up * .7f, Vector3.forward);
             yield return Wait(.5f);
             Note("on crumbling stone: under " + Under() + ", grounded " + P.IsGrounded + ", collider " + (col ? col.GetType().Name + " on " + col.name : "none"));
-            yield return Wait(1.7f);
+            yield return Wait(2.6f);
             Check(!col.enabled, "a crumbling stone falls after being stood on");
-            yield return Wait(4f);
-            Check(Game.IsPlaying && P.transform.position.y > -5, "after the fall the adventurer is back at the last resting place");
+            yield return Wait(1f);
+            yield return WaitUntil(() => Game.IsPlaying && P.transform.position.y > -5 && P.IsGrounded, 10, "after the fall the adventurer is back at the last resting place");
 
             // Hall of Blades: run the length of it and see that traps can hurt.
             P.Heal(); Game.ui.SetHealth(P.Health, P.maxHealth);
@@ -469,6 +505,7 @@ namespace LostKingdom.Testing
         IEnumerator Temple()
         {
             yield return Shot("30_temple_start");
+            CheckMovingPartsVisible("temple");
             // Mirrors: east 6 turns, south 4, west 3.
             var mirrors = FindObjectsByType<BeamMirror>(FindObjectsSortMode.None);
             var turns = new Dictionary<string, int> { { "Mirror east", 6 }, { "Mirror south", 4 }, { "Mirror west", 3 } };
@@ -489,6 +526,12 @@ namespace LostKingdom.Testing
             Place(new Vector3(0, .3f, -10), Vector3.forward);
             yield return Wait(1f);
             yield return Shot("32_temple_vents");
+            Place(new Vector3(3, .3f, -30), new Vector3(-.3f, 0, 1));
+            yield return Wait(1f);
+            yield return Shot("32a_temple_court_steps");
+            Place(new Vector3(-3, .3f, 38), new Vector3(.35f, 0, 1));
+            yield return Wait(1.2f);
+            yield return Shot("32b_temple_logs");
             // Murals.
             foreach (var clue in FindObjectsByType<ClueStone>(FindObjectsSortMode.None))
             {

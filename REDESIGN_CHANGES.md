@@ -112,3 +112,79 @@ Four carvings in the Old Grove, Veil Falls, the Moonwell and the Mossy Ruins eac
   - The "Copied carvings" strip is bigger.
   - The legend explains the sealed letters.
 - Play-through: a new check confirms every carving is marked on the map.
+
+## Brighter Ancient Cave, mouse-only camera in every level
+
+- **Why the cave stayed black**: in URP, ambient light reaches objects only through the scene's ambient probe. Unity fills that probe when lighting is generated, and the generated scenes are never baked. The cave has no sun, so everything outside torchlight rendered pitch black, whatever the ambient settings said.
+- **Fix**: `World/SceneAmbient.cs` (new) fills the ambient probe from the scene's flat ambient colour at runtime. The cave adds it, and the ambient light now actually lights the cave.
+- **Cave look** (`Editor/CaveBuilder.cs`):
+  - ambient (.72, .76, .84);
+  - grey haze (.24, .26, .3) at density .005;
+  - exposure 1.15, contrast 8, vignette .18;
+  - torches at 14 intensity with a 24 m range.
+
+  The look is shadowy, but every wall, path and the adventurer can be seen clearly (checked on in-game screenshots of the entrance and the Chasm of Echoes).
+- **Camera** (`Editor/WorldKit.cs`): the camera turns only with the mouse in every level, not just the forest. It no longer swings behind the adventurer on its own when they stop.
+- **Play-through**: 87 of 87 checks pass, with 0 console errors. The guardian-fight check now lets the creatures strike before the sword swings.
+
+## Crossable Chasm of Echoes
+
+- **Cause** (`Editor/CaveBuilder.cs`): the 70 brown cliff rocks at the chasm edges had no colliders, and some of them reached up to the walking level. They looked like ground, so the player walked into them and fell straight through.
+- **Fix**:
+  - The rocks now sit below the walking level and have solid convex colliders.
+  - The crumbling stones are larger (3.4 m) and hold for 1.7 s instead of 1.1 s before falling.
+  - The sliding slab moves a bit slower (2 m/s) and waits 2.2 s at each end instead of 1.4 s.
+- **Real crossing test** (`Testing/PlaythroughDriver.cs`): the play-through now crosses the chasm with stick and jump only. It runs, jumps at each edge, waits on the last pillar for the slab, rides it, and hops the crumbling stones, with any fall counted as a failure. Result: crossed in 21 s with 0 falls.
+- Two timing-sensitive checks were made robust: the mouse-look check, and the check for the return after a crumbling-stone fall.
+- Play-through: 88 of 88 checks pass, with 0 console errors.
+
+## Chasm of Echoes rebuilt as an easy broken bridge
+
+- `Editor/CaveBuilder.cs`: by hand, the pillars, moving slab and small stepping stones were still too hard, so the crossing is now a broken bridge.
+  - It has 9 wide stone blocks (4.6 × 3.6 m) on old pillars, with gaps of only about 1 m. Even a walking jump clears them easily.
+  - Each block has a soft glow to show where to land.
+  - Only two blocks crumble, after a long 2.6 s warning, and they return 3 s later.
+- The rocks in the pit sit well below the path and have no colliders. A fall can no longer land a player on a rock above the fall line, which left them stuck.
+- Play-through: the crossing check now walks rather than sprints, jumps at each edge and crosses in 13 s with 0 falls. 88 of 88 checks pass, with 0 console errors.
+
+## Moving parts drawn where they are; temple stairs, tiles and logs
+
+- **Shared cause of the frozen gates and blocks** (`Editor/WorldKit.cs`): moving objects were built with the static-scenery flags. Unity's static batching froze their picture at load, while their colliders and the glyphs on top still moved. This affected:
+  - the pushable blocks and the ferry stone in the cave,
+  - the cave door,
+  - the temple gates,
+  - the loose tiles and the logs.
+
+  `SaveScene` now clears the static flags on everything under Gameplay, and on every object that carries one of the game's own behaviours, before saving. About 660 parts were unfrozen across the three levels.
+- **Temple court steps** (`Editor/TempleBuilder.cs`): they are now real stairs, built as solid blocks from the floor, rising towards the gate.
+- **Temple loose tiles**: 3.4 m wide, and they hold for 2.4 s instead of 0.9 s before falling. They return after 3 s.
+- **Temple swinging logs**: each is now a solid capped log instead of an open tube that looked hollow from one side.
+- **Play-through**: a new check in each level confirms that no moving part is static-batched. There are also new screenshots of the temple stairs and logs. 91 of 91 checks pass, with 0 console errors.
+
+## Castle and town of the title, intro and ending rebuilt to look real
+
+- **New `Editor/KingdomArchitecture.cs`**: a building kit for the vista.
+  - Generated roof-tile and lime-plaster textures, with normal maps.
+  - Smooth, battered round towers with corbelled parapet bands, arrow slits, slate cones, finials and banners.
+  - Curtain walls with a plinth, a string course and merlons.
+  - A gatehouse with an arched gate and an iron portcullis, flanked by drum towers.
+  - A square keep with buttresses, windows and corner turrets.
+  - A great hall and a chapel with a spire.
+  - Houses: stone cottages, two-storey timber-framed houses with jetties, and plastered long houses. Each has:
+    - a stone plinth that follows the slope;
+    - a tiled roof (slate, clay or wooden shingle) with gables and a ridge;
+    - a chimney, sometimes with smoke;
+    - a door and step, framed windows, and coloured shutters.
+  - Fences.
+- **`Editor/MainMenuBuilder.cs`**:
+  - The castle is rebuilt with the kit in grey stone. The crystal anchor stays in the same place.
+  - 58 houses line the road down from the gate: two rows deep in the market quarter, plus farms with fenced yards.
+  - A gravel road runs from the gate through the town.
+  - Mossy crags sit around the castle crown.
+  - Scattered trees grow on the hill and in gardens, kept off the road and the houses.
+  - The flying crystals are kept out of static batching.
+- **`Editor/WorldKit.cs`**:
+  - New `Textured()` material helper.
+  - The unfreeze pass skips scene-root managers, so the static diorama keeps its batching.
+- `Editor/LostKingdomPreview.cs`: new preview shots of the intro start, the ending, the town and the gate.
+- Play-through: 91/91 checks pass, with 0 console errors.

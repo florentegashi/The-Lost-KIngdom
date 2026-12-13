@@ -206,9 +206,12 @@ namespace LostKingdom.EditorTools
             md.openedObjective = "Cross the Colonnade of Trials. Read the kings' murals on the way.";
             md.openedNotice = "The inner gate sinks into the earth";
             WorldKit.Decal("Gate sun", WorldKit.GlyphDecal("Gate sun", Glyph.Sun, accent * .3f, 0, .2f), door.transform, new Vector3(0, 6, -18.53f), Quaternion.LookRotation(Vector3.forward), 2.4f);
-            // Broad steps and a reflecting pool frame the court.
+            // Broad steps rise towards the gate: solid blocks from the floor up, the lowest and widest furthest from the gate.
             for (int i = 0; i < 3; i++)
-                WorldKit.StoneBlock("Court step", g, new Vector3(0, .15f + i * .3f, -21 - i * .9f), Quaternion.identity, new Vector3(16 - i * 2, .3f, 1), dressed, 10 + i, true, .03f, .01f);
+            {
+                float h = .3f * (i + 1);
+                WorldKit.StoneBlock("Court step", g, new Vector3(0, h * .5f, -23.2f + i * .9f), Quaternion.identity, new Vector3(16 - i * 2, h, 1), dressed, 10 + i, true, .03f, .01f);
+            }
 
             // The sun lens: light pours through a crack in the east wall onto a bronze lens.
             Vector3 lens = new Vector3(-24, 1.6f, -40);
@@ -302,8 +305,8 @@ namespace LostKingdom.EditorTools
             float[] tz = { 22.6f, 27f, 31.4f }, tx = { -1.5f, 1.4f, -.4f };
             for (int i = 0; i < 3; i++)
             {
-                var tile = WorldKit.StoneBlock("Loose tile", play, new Vector3(tx[i], -.4f, tz[i]), Quaternion.Euler(0, i * 9, 0), new Vector3(2.8f, .8f, 2.8f), dressed, 80 + i, true, .05f, .03f);
-                tile.AddComponent<CrumblingPlatform>().warningTime = .9f;
+                var tile = WorldKit.StoneBlock("Loose tile", play, new Vector3(tx[i], -.4f, tz[i]), Quaternion.Euler(0, i * 9, 0), new Vector3(3.4f, .8f, 3.4f), dressed, 80 + i, true, .05f, .03f);
+                var cp = tile.AddComponent<CrumblingPlatform>(); cp.warningTime = 2.4f; cp.respawnTime = 3f;
             }
             for (int side = -1; side <= 1; side += 2)
                 WorldKit.StoneBlock("Pit edge", g, new Vector3(side * 5.6f, -6, 27), Quaternion.identity, new Vector3(1.2f, 12, 15), blocks, 90 + side, true);
@@ -316,8 +319,8 @@ namespace LostKingdom.EditorTools
             {
                 var pivot = WorldKit.Group("Swinging log", play); pivot.position = new Vector3(0, 8, lz[i]);
                 WorldKit.StoneBlock("Log rope", pivot, pivot.position + Vector3.down * 2.8f, Quaternion.identity, new Vector3(.07f, 5.6f, .07f), wood, i, false);
-                var log = WorldKit.Tube("SwingLog", new[] { new Vector3(-.1f, 0, -1.7f), new Vector3(0, .05f, 0), new Vector3(.1f, 0, 1.7f) }, .5f, .45f, 12, 4);
-                WorldKit.Mesh("Log", log, wood, pivot, pivot.position + Vector3.down * 6.2f, Quaternion.Euler(0, 90, 0), Vector3.one, false);
+                // A solid, capped log (the old open tube looked hollow from one side).
+                WorldKit.Mesh("Log", Resources.GetBuiltinResource<Mesh>("Cylinder.fbx"), wood, pivot, pivot.position + Vector3.down * 6.2f, Quaternion.Euler(0, 0, 90), new Vector3(1, 1.75f, 1), false);
                 var col = pivot.gameObject.AddComponent<BoxCollider>(); col.isTrigger = true; col.center = new Vector3(0, -6.2f, 0); col.size = new Vector3(3.6f, 1.1f, 1.1f);
                 var rb = pivot.gameObject.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
                 var sw = pivot.gameObject.AddComponent<SwingingObstacle>(); sw.swingAxis = Vector3.right; sw.angle = 50; sw.frequency = .38f; sw.phase = i * .3f; sw.knockback = 10;

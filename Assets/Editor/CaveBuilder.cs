@@ -139,11 +139,14 @@ namespace LostKingdom.EditorTools
 
             // ---------------- light & atmosphere ----------------
             var sky = WorldKit.Sky("Cave sky", new Color(.5f, .55f, .62f), new Color(.1f, .1f, .1f), .9f);
-            WorldKit.Atmosphere(sky, new Color(.05f, .065f, .085f), .016f, new Color(.17f, .2f, .27f), new Color(.12f, .13f, .17f), new Color(.06f, .06f, .07f));
+            // Shadowy but clearly visible, like the forest: a soft grey-blue haze instead of black, so every hall can be seen.
+            WorldKit.Atmosphere(sky, new Color(.24f, .26f, .3f), .005f, new Color(.44f, .48f, .56f), new Color(.36f, .38f, .44f), new Color(.2f, .2f, .22f));
             // Light in a cave bounces from every side: a flat fill reads better than sky/ground ambient under a ceiling.
-            RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.ambientLight = new Color(.26f, .29f, .36f);
-            RenderSettings.reflectionIntensity = .35f;
-            WorldKit.GlobalVolume("Post processing", WorldKit.Profile("Cave grade", new WorldKit.Grade { exposure = .7f, contrast = 14, saturation = -2, bloom = 1.1f, bloomThreshold = .85f, vignette = .36f, temperature = -6, shadows = new Color(.92f, .97f, 1.08f), highlights = new Color(1.06f, 1f, .92f) }));
+            RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.ambientLight = new Color(.72f, .76f, .84f);
+            // Generated scenes are never baked, so the ambient probe must be filled at runtime or the cave stays black.
+            WorldKit.Group("Ambient light", gameplay).gameObject.AddComponent<SceneAmbient>().ambient = RenderSettings.ambientLight;
+            RenderSettings.reflectionIntensity = .55f;
+            WorldKit.GlobalVolume("Post processing", WorldKit.Profile("Cave grade", new WorldKit.Grade { exposure = 1.15f, contrast = 8, saturation = -4, bloom = .9f, bloomThreshold = 1.1f, vignette = .18f, temperature = -6, shadows = new Color(.92f, .97f, 1.08f), highlights = new Color(1.06f, 1f, .92f) }));
 
             // ---------------- map ----------------
             var mapGroup = WorldKit.Group("Map", gameplay);
@@ -277,7 +280,7 @@ namespace LostKingdom.EditorTools
             var stick = WorldKit.Mesh("Torch stick", WorldKit.Column(.05f, .75f, 6, false, 2), wood, g, wallPoint + outward * .18f - Vector3.up * .25f, Quaternion.FromToRotation(Vector3.up, (Vector3.up + outward * .45f).normalized), Vector3.one, false);
             Vector3 flame = wallPoint + outward * .5f + Vector3.up * .5f;
             WorldKit.Fire(fx, flame, .32f);
-            var l = WorldKit.PointLight("Torch light", g, flame + outward * .3f, new Color(1f, .6f, .3f), 9f, 16);
+            var l = WorldKit.PointLight("Torch light", g, flame + outward * .3f, new Color(1f, .62f, .32f), 14f, 24);
             l.gameObject.AddComponent<FlickerLight>().amount = .18f;
         }
 
@@ -349,24 +352,19 @@ namespace LostKingdom.EditorTools
             var play = WorldKit.Group("Chasm crossing", gameplay);
             Rest(gameplay, rock, "Chasm's Edge", G(9, 47), -90);
 
-            // Two broken pillars of an old bridge.
-            foreach (float z in new[] { 55.5f, 60.5f })
+            // The broken bridge: a line of wide stone blocks on old pillars, with short gaps that a single jump clears easily
+            // (about 1 m, while a running jump covers over 4 m). The last two blocks are old and crumble, but only after
+            // a long warning, and they come back.
+            const int count = 9; const float first = 54.3f, pitch = 4.6f;
+            for (int i = 0; i < count; i++)
             {
-                float x = z < 58 ? -.6f : .5f;
-                WorldKit.StoneBlock("Bridge pillar", play, new Vector3(x, -23, z), Quaternion.Euler(0, z * 7, 0), new Vector3(3, 46, 3), dressed, (int)z, true, .1f, .05f);
-            }
-            // A slab still sliding on its ancient track.
-            var slab = WorldKit.StoneBlock("Sliding slab", play, new Vector3(0, -.4f, 65.5f), Quaternion.identity, new Vector3(4, .8f, 4), dressed, 7, true, .08f, .03f);
-            var mp = slab.AddComponent<MovingPlatform>(); mp.localWaypoints = new[] { Vector3.zero, new Vector3(0, 0, 10) }; mp.speed = 2.2f; mp.pause = 1.4f;
-            for (int side = -1; side <= 1; side += 2)
-                WorldKit.StoneBlock("Track rail", g, new Vector3(side * 2.4f, -1.1f, 70.5f), Quaternion.identity, new Vector3(.25f, .25f, 15), iron, 3 + side, false);
-            WorldKit.StoneBlock("Track anchor", g, new Vector3(0, -1.6f, 70.5f), Quaternion.identity, new Vector3(5.2f, .5f, .5f), iron, 9, false);
-            // Crumbling stepping stones.
-            float[] cz = { 80.5f, 85f, 89.5f }, cx = { -1.2f, 1f, -.3f };
-            for (int i = 0; i < 3; i++)
-            {
-                var stone = WorldKit.StoneBlock("Crumbling stone", play, new Vector3(cx[i], -.45f, cz[i]), Quaternion.Euler(0, i * 23, 0), new Vector3(3, .9f, 3), rock, 20 + i, true, .12f, .06f);
-                stone.AddComponent<CrumblingPlatform>();
+                float z = first + i * pitch, x = (i % 2 == 0 ? -.35f : .35f);
+                bool crumbles = i >= count - 3 && i < count - 1;
+                var block = WorldKit.StoneBlock(crumbles ? "Crumbling stone" : "Bridge stone", play, new Vector3(x, -.45f, z), Quaternion.Euler(0, (i % 3 - 1) * 4, 0), new Vector3(4.6f, .9f, 3.6f), crumbles ? rock : dressed, 20 + i, true, .1f, .04f);
+                if (crumbles) { var cp = block.AddComponent<CrumblingPlatform>(); cp.warningTime = 2.6f; cp.respawnTime = 3f; }
+                else WorldKit.StoneBlock("Bridge pillar", g, new Vector3(x, -20.9f, z), Quaternion.Euler(0, i * 17, 0), new Vector3(2.4f, 40, 2.4f), dressed, 40 + i, false, .1f, .05f);
+                // A faint glowing rune on each block shows where to land in the gloom.
+                WorldKit.PointLight("Bridge glow", g, new Vector3(x, 1.2f, z), crumbles ? new Color(1f, .55f, .3f) : new Color(.45f, .75f, 1f), 2.2f, 5);
             }
             Rest(gameplay, rock, "Far Ledge", G(8, 97), -90);
 
@@ -375,8 +373,10 @@ namespace LostKingdom.EditorTools
             {
                 bool near = i % 2 == 0;
                 float z = near ? ChasmStart + (float)rng.NextDouble() * 1.5f : ChasmEnd - (float)rng.NextDouble() * 1.5f;
-                Vector3 p = new Vector3((float)rng.NextDouble() * 30 - 15, -2 - (float)rng.NextDouble() * 40, z);
-                WorldKit.Mesh("Chasm rock", WorldKit.Rock(500 + i % 30, .5f, .2f), cliff, g, p, Quaternion.Euler(rng.Next(360), rng.Next(360), 0), Vector3.one * (3 + (float)rng.NextDouble() * 4), false);
+                // Kept well below the walking level, so none can be mistaken for a step; no colliders, so a fall always ends at the bottom.
+                float size = 3 + (float)rng.NextDouble() * 4;
+                Vector3 p = new Vector3((float)rng.NextDouble() * 30 - 15, -(size + 6) - (float)rng.NextDouble() * 30, z);
+                WorldKit.Mesh("Chasm rock", WorldKit.Rock(500 + i % 30, .5f, .2f), cliff, g, p, Quaternion.Euler(rng.Next(360), rng.Next(360), 0), Vector3.one * size, false);
             }
             // Glow crystals far below and in the walls give the depth a shape.
             for (int i = 0; i < 12; i++)

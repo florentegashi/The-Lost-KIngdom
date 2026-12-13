@@ -86,6 +86,10 @@ namespace LostKingdom.EditorTools
             Vector3 c = d.castle.position;
             Shot(cam, c + new Vector3(-70, 42, -105), c + Vector3.up * 26, "menu_castle.png");
             Shot(cam, c + new Vector3(0, 190, -230), c + new Vector3(0, -10, 60), "menu_overview.png");
+            Shot(cam, c + new Vector3(-150, 70, -190), c + Vector3.up * 20, "menu_intro_start.png");
+            Shot(cam, c + new Vector3(-210, 90, -230), c + Vector3.up * 40, "menu_ending_last.png");
+            Shot(cam, new Vector3(-45, 48, -175), new Vector3(8, 22, -105), "menu_town.png");
+            Shot(cam, new Vector3(-12, 44, -88), new Vector3(0, 46, -30), "menu_gate.png");
             for (int i = 0; i < 3; i++) { var l = d.landmarks[i].position; Vector3 dir = l - c; dir.y = 0; dir.Normalize(); Vector3 side = Vector3.Cross(Vector3.up, dir); Shot(cam, l - dir * 50 - side * 8 + Vector3.up * 22, l + Vector3.up * 8, "menu_landmark" + i + ".png"); }
             var a = d.adventurer; Shot(cam, a.position - a.forward * 5f + a.right * 1.2f + Vector3.up * 2.1f, a.position + a.forward * 40 + Vector3.up * 6, "menu_adventurer.png");
             d.SetGolden(0); d.SetCrystalsVisible(false);

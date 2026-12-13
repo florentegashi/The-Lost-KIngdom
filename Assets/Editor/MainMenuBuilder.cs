@@ -21,6 +21,9 @@ namespace LostKingdom.EditorTools
 
         static float S(float a, float b, float t) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a, b, t));
 
+/// <summary>The road from the town up to the castle gate.</summary>
+        public static float RoadX(float z) => Mathf.Sin(z / 60f) * 12 * S(-32, -75, z);
+
         public static float Height(float x, float z)
         {
             float r = new Vector2(x, z).magnitude;
@@ -48,15 +51,9 @@ namespace LostKingdom.EditorTools
             WorldKit.NewScene();
             var rng = new Random(77);
 
-            var wallMat = WorldKit.Surface("castle_wall_slates", 4f, new Color(.62f, .62f, .62f), "Castle stone");
-            var stone = WorldKit.Surface("rock_face_03", 3f, new Color(.8f, .8f, .76f), "Dressed stone");
             var sandWall = WorldKit.Surface("large_sandstone_blocks_01", 4f);
             var sand = WorldKit.Surface("sandstone_cracks", 3f);
             var rockMat = WorldKit.Surface("rock_face_03", 8f, null, "Mountain rock");
-            var roof = WorldKit.Plain("Slate roof", new Color(.17f, .19f, .24f), .35f);
-            var redRoof = WorldKit.Plain("Clay roof", new Color(.36f, .17f, .12f), .2f);
-            var plaster = WorldKit.Plain("Plaster", new Color(.78f, .72f, .6f), .1f);
-            var windowGlow = WorldKit.Glowing("Window glow", new Color(1f, .62f, .28f), 1.6f);
             var caveDark = WorldKit.Plain("Cave darkness", new Color(.01f, .01f, .012f), 0);
 
             // ---------------- terrain ----------------
@@ -74,7 +71,7 @@ namespace LostKingdom.EditorTools
                     float n = WorldKit.Fbm2(x / 40f, z / 40f, 3);
                     float cliff = S(26, 38, slope); float scree = S(16, 26, slope) * (1 - cliff);
                     float desert = S(120, 60, Vector2.Distance(new Vector2(x, z), TempleAt));
-                    float road = S(5, 2, Mathf.Abs(x - Mathf.Sin(z / 60f) * 12)) * (z < -40 ? 1 : 0);
+                    float road = S(4.5f, 2, Mathf.Abs(x - RoadX(z))) * (z < -32 ? 1 : 0);
                     float rest = Mathf.Max(0, 1 - cliff - scree - road);
                     float high = S(60, 110, h) * (1 - cliff);
                     rest *= 1 - high;
@@ -87,58 +84,117 @@ namespace LostKingdom.EditorTools
             var diorama = world.gameObject.AddComponent<KingdomDiorama>();
 
             // ---------------- castle ----------------
+            var pal = KingdomArchitecture.Materials();
             var castle = WorldKit.Group("Castle", world); castle.position = new Vector3(0, HillTop, 0);
-            var windows = new List<GameObject>();
-            float Flat(float x, float z) => HillTop;
-            const int sides = 8; const float ringR = 34;
+            var windows = new List<GameObject>(); var smoke = new List<ParticleSystem>();
+            Vector3 Y = Vector3.up * HillTop;
+            float FlatTop(float x, float z) => HillTop;
+            const int sides = 8; const float ringR = 34, wallH = 11, towerR = 4.4f;
+            Vector3 Corner(int i) { float a = (i + .5f) / sides * Mathf.PI * 2; return Y + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * ringR; }
             for (int i = 0; i < sides; i++)
             {
-                float a0 = (i + .5f) / sides * Mathf.PI * 2, a1 = (i + 1.5f) / sides * Mathf.PI * 2;
-                Vector3 p0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)) * ringR, p1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1)) * ringR;
-                if (i == 5) { WallRunSplit(castle, p0, p1, wallMat); }
-                else WorldKit.WallRun("Curtain wall", castle, p0, p1, 11, 3, wallMat, Flat, i, 0, 3.2f);
-                // Crenellations.
-                for (int k = 1; k < 9; k += 2)
+                Vector3 p0 = Corner(i), p1 = Corner(i + 1), mid = (p0 + p1) * .5f, dir = (p1 - p0).normalized;
+                Vector3 outward = mid - Y; outward.y = 0; outward.Normalize();
+                Vector3 a = p0 + dir * towerR * .7f, b = p1 - dir * towerR * .7f;
+                if (i == 5)
                 {
-                    Vector3 m = Vector3.Lerp(p0, p1, k / 9f);
-                    WorldKit.StoneBlock("Merlon", castle, m + Vector3.up * (HillTop + 11.6f), Quaternion.LookRotation(p1 - p0), new Vector3(2.9f, 1.2f, 1.4f), wallMat, k, false);
+                    // The gatehouse faces the town and the road to the south.
+                    KingdomArchitecture.CurtainWall(castle, a, mid - dir * 5.6f, wallH, 3, outward, pal, i * 10);
+                    KingdomArchitecture.CurtainWall(castle, mid + dir * 5.6f, b, wallH, 3, outward, pal, i * 10 + 5);
+                    KingdomArchitecture.Gatehouse(castle, mid, outward, wallH, pal, windows);
                 }
-                Tower(castle, p0 + Vector3.up * (HillTop - 1), 4.2f, 19, wallMat, roof, windowGlow, windows, i);
+                else KingdomArchitecture.CurtainWall(castle, a, b, wallH, 3, outward, pal, i * 10);
+                KingdomArchitecture.RoundTower(castle, p0, towerR, wallH + 6 + (i % 3) * 1.5f, pal, windows, i, true, 9 + (i % 2) * 2.5f, i % 2 == 0);
             }
-            // Gatehouse facing south.
-            Vector3 gate = new Vector3(0, HillTop, -ringR);
-            Tower(castle, gate + new Vector3(-6, -1, 0), 3.6f, 17, wallMat, roof, windowGlow, windows, 20);
-            Tower(castle, gate + new Vector3(6, -1, 0), 3.6f, 17, wallMat, roof, windowGlow, windows, 21);
-            // Keep.
-            WorldKit.StoneBlock("Great hall", castle, new Vector3(0, HillTop + 9, 6), Quaternion.identity, new Vector3(26, 18, 20), wallMat, 1, true, .2f, .05f);
-            WorldKit.Mesh("Hall roof", WorldKit.GableRoof(28, 22, 9), roof, castle, new Vector3(0, HillTop + 18, 6), Quaternion.Euler(0, 90, 0), Vector3.one, false);
-            for (int k = 0; k < 6; k++)
-            {
-                windows.Add(WorldKit.Decal("Hall window", windowGlow, castle, new Vector3(-10 + k * 4, HillTop + 10, 6 - 10.05f), Quaternion.LookRotation(Vector3.forward), 1.2f));
-            }
-            Tower(castle, new Vector3(0, HillTop + 17, 6), 6.5f, 36, wallMat, roof, windowGlow, windows, 30, 14);
-            Vector3 anchor = new Vector3(0, HillTop + 17 + 36 + 14 + 7, 6);
+            // The keep: a square donjon with corner turrets, crowned by the high tower that holds the crystals.
+            Vector3 keepAt = Y + new Vector3(0, 0, 6);
+            KingdomArchitecture.Keep(castle, keepAt, 16, 30, pal, windows);
+            KingdomArchitecture.RoundTower(castle, keepAt + Vector3.up * 30, 5.2f, 23, pal, windows, 30, true, 14, true);
+            Vector3 anchor = keepAt + Vector3.up * (30 + 23 + 14 + 7);
             var anchorT = WorldKit.Group("Crystal anchor", castle); anchorT.position = anchor;
+            KingdomArchitecture.Hall(castle, Y + new Vector3(16, 0, -3), 90, 22, 10, 11, pal, windows, 3);
+            KingdomArchitecture.Hall(castle, Y + new Vector3(-17, 0, -1), 90, 15, 8, 9, pal, windows, 4, true);
+            var inner = new Random(9);
+            foreach (var x in new[] { -15f, 14f })
+                KingdomArchitecture.House(castle, Y + new Vector3(x, 0, 21), 180, FlatTop, pal, windows, inner, 900 + (int)x, smoke);
+            // Courtyard well.
+            WorldKit.Mesh("Well", KingdomArchitecture.Cylinder(1.3f, 1.3f, 1.1f, 20), pal.stone, castle, Y + new Vector3(0, 0, -12), Quaternion.identity, Vector3.one, false);
+            WorldKit.Mesh("Well roof", KingdomArchitecture.ConeRoof(1.9f, 1.6f, 6), pal.shingle, castle, Y + new Vector3(0, 2.8f, -12), Quaternion.identity, Vector3.one, false);
+            for (int k = -1; k <= 1; k += 2) KingdomArchitecture.Box("Well post", castle, Y + new Vector3(k * 1.1f, 1.5f, -12), Quaternion.identity, new Vector3(.18f, 3f, .18f), pal.timber);
 
             // ---------------- town ----------------
+            // Houses line the road that winds down from the gate, two rows deep in the market quarter, with farms beyond.
             var town = WorldKit.Group("Town", world);
-            int houses = 0;
-            for (int i = 0; i < 400 && houses < 46; i++)
+            var trng = new Random(11); var placed = new List<Vector2>(); int houses = 0;
+            bool Free(Vector2 p, float gap) { foreach (var q in placed) if ((q - p).sqrMagnitude < gap * gap) return false; return true; }
+            float Steep(Vector2 p) => data.GetSteepness((p.x + 1000) / data.size.x, (p.y + 1000) / data.size.z);
+            for (float z = -58; z > -230; z -= 10.5f + (float)trng.NextDouble() * 3)
             {
-                float a = (float)(rng.NextDouble() * Mathf.PI * 1.2 + Mathf.PI * 1.4), r = 62 + (float)rng.NextDouble() * 90;
-                float x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
-                if (Mathf.Abs(x - Mathf.Sin(z / 60f) * 12) < 8) continue;
-                var u = (x - terrain.transform.position.x) / data.size.x; var v = (z - terrain.transform.position.z) / data.size.z;
-                terrain.transform.position.ToString();
-                if (data.GetSteepness(u, v) > 18) continue;
-                float y = Height(x, z);
-                Vector3 toRoad = new Vector3(-x, 0, -z).normalized;
-                var rot = Quaternion.LookRotation(toRoad);
-                float w = 5 + (float)rng.NextDouble() * 3, l = 7 + (float)rng.NextDouble() * 4, h = 4 + (float)rng.NextDouble() * 3;
-                WorldKit.StoneBlock("House", town, new Vector3(x, y + h * .5f - .5f, z), rot, new Vector3(w, h, l), rng.NextDouble() < .3 ? stone : plaster, i, false, .1f, .02f);
-                WorldKit.Mesh("House roof", WorldKit.GableRoof(w + 1, l + 1, 3 + (float)rng.NextDouble()), rng.NextDouble() < .5 ? redRoof : roof, town, new Vector3(x, y + h - .5f, z), rot, Vector3.one, false);
-                if (rng.NextDouble() < .7) windows.Add(WorldKit.Decal("House window", windowGlow, town, new Vector3(x, y + h * .45f, z) + rot * Vector3.forward * (l * .5f + .03f), rot * Quaternion.Euler(0, 180, 0), .9f));
-                houses++;
+                float rx = RoadX(z);
+                var tangent = new Vector2(Mathf.Cos(z / 60f) * 12 / 60f, 1).normalized; var normal = new Vector2(tangent.y, -tangent.x);
+                int rowsHere = z < -85 && z > -175 ? 2 : 1;
+                for (int side = -1; side <= 1; side += 2)
+                    for (int row = 0; row < rowsHere; row++)
+                    {
+                        if (trng.NextDouble() < .12) continue;
+                        float off = 9.5f + row * 14 + (float)trng.NextDouble() * 2.5f;
+                        var p = new Vector2(rx, z) + normal * side * off + tangent * ((float)trng.NextDouble() - .5f) * 3;
+                        if (p.magnitude < 62 || Steep(p) > 22 || !Free(p, 11)) continue;
+                        var face = -normal * side;
+                        float yaw = Mathf.Atan2(face.x, face.y) * Mathf.Rad2Deg + ((float)trng.NextDouble() - .5f) * 6;
+                        KingdomArchitecture.House(town, new Vector3(p.x, 0, p.y), yaw, Height, pal, windows, trng, 100 + houses, smoke);
+                        placed.Add(p); houses++;
+                    }
+            }
+            // Outlying farmsteads with fenced yards.
+            for (int i = 0; i < 300 && houses < 58; i++)
+            {
+                float ang = (float)(trng.NextDouble() * Mathf.PI * .9 + Mathf.PI * 1.05), r = 150 + (float)trng.NextDouble() * 110;
+                var p = new Vector2(Mathf.Cos(ang) * r, Mathf.Sin(ang) * r);
+                if (Steep(p) > 16 || !Free(p, 30) || Mathf.Abs(p.x - RoadX(p.y)) < 12) continue;
+                float yaw = (float)trng.NextDouble() * 360;
+                KingdomArchitecture.House(town, new Vector3(p.x, 0, p.y), yaw, Height, pal, windows, trng, 100 + houses, smoke);
+                var q = Quaternion.Euler(0, yaw, 0);
+                Vector3 c = new Vector3(p.x, 0, p.y) + q * new Vector3(0, 0, 10);
+                Vector3[] yard = { c + q * new Vector3(-9, 0, -6), c + q * new Vector3(9, 0, -6), c + q * new Vector3(9, 0, 8), c + q * new Vector3(-9, 0, 8) };
+                for (int k = 0; k < 4; k++) if (k != 0) KingdomArchitecture.Fence(town, yard[k], yard[(k + 1) % 4], Height, pal);
+                placed.Add(p); houses++;
+            }
+            Debug.Log("LKTEST menu houses " + houses);
+            // A gravel road from the gate down through the town.
+            {
+                var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
+                float dist = 0; Vector3 prev = Vector3.zero;
+                for (float z = -33; z >= -262; z -= 1.5f)
+                {
+                    float cx = RoadX(z), dx = (RoadX(z - .5f) - RoadX(z + .5f));
+                    var side = new Vector3(1, 0, dx).normalized;
+                    var c = new Vector3(cx, 0, z); if (v.Count > 0) dist += Vector3.Distance(c, prev); prev = c;
+                    float w = z > -70 ? 2.2f : 2.6f;
+                    foreach (int e in new[] { -1, 1 })
+                    {
+                        var p = c + side * (w * e); p.y = Height(p.x, p.z) + .14f;
+                        v.Add(p); uv.Add(new Vector2(e * w, dist));
+                    }
+                    int n = v.Count;
+                    if (n >= 4) tri.AddRange(new[] { n - 4, n - 2, n - 3, n - 3, n - 2, n - 1 });
+                }
+                var road = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; road.SetVertices(v); road.SetUVs(0, uv); road.SetTriangles(tri, 0); road.RecalculateNormals();
+                var nn = road.normals; if (nn[0].y < 0) { for (int i = 0; i < tri.Count; i += 3) { int t2 = tri[i + 1]; tri[i + 1] = tri[i + 2]; tri[i + 2] = t2; } road.SetTriangles(tri, 0); road.RecalculateNormals(); }
+                var roadMat = WorldKit.Surface("rocky_terrain_02", 3f, new Color(1.45f, 1.32f, 1.12f), "Town road"); roadMat.SetFloat("_Smoothness", .12f);
+                WorldKit.Mesh("Town road", WorldKit.SaveMesh(road, "TownRoad"), roadMat, world, Vector3.zero, Quaternion.identity, Vector3.one, false);
+            }
+            // The castle rises from living rock: outcrops break through the turf round the crown.
+            var cragMat = WorldKit.Surface("mossy_rock", 4f, new Color(.78f, .8f, .78f), "Castle crag");
+            var crag = WorldKit.Group("Castle crags", world);
+            for (int k = 0; k < 16; k++)
+            {
+                if (trng.NextDouble() < .3) continue;
+                float ang = k / 16f * Mathf.PI * 2 + (float)trng.NextDouble() * .2f;
+                if (Mathf.Abs(Mathf.DeltaAngle(ang * Mathf.Rad2Deg, -90)) < 16) continue;
+                float rr = 40 + (float)trng.NextDouble() * 9, sc = 2.5f + (float)trng.NextDouble() * 4.5f;
+                float x = Mathf.Cos(ang) * rr, z = Mathf.Sin(ang) * rr;
+                WorldKit.Mesh("Crag", WorldKit.Rock(600 + k, .3f, .45f), cragMat, crag, new Vector3(x, Height(x, z) - sc * .5f, z), Quaternion.Euler((float)trng.NextDouble() * 30, (float)trng.NextDouble() * 360, 0), new Vector3(sc * 1.4f, sc, sc * 1.2f), false);
             }
 
             // ---------------- landmarks ----------------
@@ -206,8 +262,11 @@ namespace LostKingdom.EditorTools
                 crystals[i] = t;
             }
 
+            // The crystals fly during the story: they must not be static-batched.
+            foreach (var t in crystals) foreach (var tr in t.GetComponentsInChildren<Transform>(true)) GameObjectUtility.SetStaticEditorFlags(tr.gameObject, 0);
+
             // ---------------- vegetation ----------------
-            PlantTrees(terrain, rng);
+            PlantTrees(terrain, rng, placed);
 
             // ---------------- light, sky, grading ----------------
             var sun = WorldKit.Sun(new Vector3(24, 60, 0), new Color(1f, .82f, .6f), 2.1f);
@@ -254,28 +313,7 @@ namespace LostKingdom.EditorTools
             Debug.Log("LKTEST main menu built");
         }
 
-        static void WallRunSplit(Transform castle, Vector3 p0, Vector3 p1, Material mat)
-        {
-            float Flat(float x, float z) => HillTop;
-            Vector3 mid = (p0 + p1) * .5f, dir = (p1 - p0).normalized;
-            WorldKit.WallRun("Curtain wall", castle, p0, mid - dir * 4.5f, 11, 3, mat, Flat, 50, 0, 3.2f);
-            WorldKit.WallRun("Curtain wall", castle, mid + dir * 4.5f, p1, 11, 3, mat, Flat, 51, 0, 3.2f);
-            WorldKit.StoneBlock("Gate arch", castle, mid + Vector3.up * (HillTop + 9), Quaternion.LookRotation(dir), new Vector3(3.4f, 4, 9.2f), mat, 2, false);
-        }
-
-        static void Tower(Transform parent, Vector3 basePos, float radius, float height, Material wall, Material roofMat, Material glow, List<GameObject> windows, int seed, float roofHeight = 0)
-        {
-            WorldKit.Mesh("Tower", WorldKit.Column(radius, height, 8, false, seed % 5), wall, parent, basePos, Quaternion.Euler(0, seed * 23, 0), Vector3.one, false);
-            float rh = roofHeight > 0 ? roofHeight : radius * 2.1f;
-            WorldKit.Mesh("Tower roof", WorldKit.Cone(radius * 1.25f, rh, 20), roofMat, parent, basePos + Vector3.up * (height - .2f), Quaternion.identity, Vector3.one, false);
-            for (int k = 0; k < 3; k++)
-            {
-                float a = (seed * 47 + k * 120) * Mathf.Deg2Rad; Vector3 dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
-                windows.Add(WorldKit.Decal("Tower window", glow, parent, basePos + Vector3.up * (height * (.55f + k * .12f)) + dir * (radius * .93f + .05f), Quaternion.LookRotation(-dir), .9f));
-            }
-        }
-
-        static void PlantTrees(Terrain terrain, Random rng)
+        static void PlantTrees(Terrain terrain, Random rng, List<Vector2> houses)
         {
             string[] species = { "AncientOak_A", "AncientOak_B", "ForestElm_A", "TallBeech_A", "RedMaple_A", "SilverBirch_A", "NorwaySpruce_A", "ScotsPine_A" };
             float[] target = { 17, 16, 18, 21, 14, 16, 24, 20 };
@@ -292,7 +330,15 @@ namespace LostKingdom.EditorTools
             for (int n = 0; n < 26000 && list.Count < 7000; n++)
             {
                 float x = (float)(rng.NextDouble() * 1500 - 750), z = (float)(rng.NextDouble() * 1500 - 750);
-                float r = new Vector2(x, z).magnitude; if (r < 160 && z < 40) continue; if (r < 60) continue;
+                float r = new Vector2(x, z).magnitude; if (r < 50) continue;
+                // Round the castle and the town: scattered trees on the hill and in gardens, never on the road or a house.
+                bool near = r < 160 && z < 40;
+                if (near)
+                {
+                    if (z < -28 && Mathf.Abs(x - RoadX(z)) < 10) continue;
+                    bool blocked = false; foreach (var hp in houses) if ((hp - new Vector2(x, z)).sqrMagnitude < 100) { blocked = true; break; }
+                    if (blocked || rng.NextDouble() > (r < 115 ? .22f : .1f)) continue;
+                }
                 float forest = S(230, 60, Vector2.Distance(new Vector2(x, z), ForestAt));
                 float desert = S(140, 70, Vector2.Distance(new Vector2(x, z), TempleAt));
                 float density = .06f + forest * .9f + WorldKit.Fbm2(x / 90f, z / 90f, 3) * .25f - desert;
@@ -301,7 +347,8 @@ namespace LostKingdom.EditorTools
                 if (data.GetSteepness(u, v) > 32) continue;
                 float h = Height(x, z); if (h > 200) continue;
                 int idx = h > 90 ? 6 + rng.Next(2) : rng.Next(protos.Count);
-                float s = scale[idx] * (.8f + (float)rng.NextDouble() * .5f);
+                if (near) idx = new[] { 2, 4, 5, 3 }[rng.Next(4)] % protos.Count;
+                float s = scale[idx] * (.8f + (float)rng.NextDouble() * .5f) * (near ? .7f : 1);
                 list.Add(new TreeInstance { position = new Vector3(u, (h + 10) / data.size.y, v), prototypeIndex = idx, widthScale = s, heightScale = s, rotation = (float)rng.NextDouble() * 6.28f, color = Color.white, lightmapColor = Color.white });
             }
             data.SetTreeInstances(list.ToArray(), true);

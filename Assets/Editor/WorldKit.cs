@@ -70,6 +70,19 @@ namespace LostKingdom.EditorTools
             return mat;
         }
 
+/// <summary>Lit material from generated textures (UVs in metres).</summary>
+        public static Material Textured(string name, Texture2D albedo, Texture2D normal, float metresPerTile, Color tint, float smoothness = .2f, float normalStrength = 1f)
+        {
+            var mat = GetOrCreate(name);
+            mat.SetTexture("_BaseMap", albedo); mat.SetColor("_BaseColor", tint);
+            if (normal) { mat.SetTexture("_BumpMap", normal); mat.EnableKeyword("_NORMALMAP"); mat.SetFloat("_BumpScale", normalStrength); }
+            mat.SetFloat("_Smoothness", smoothness); mat.SetFloat("_Metallic", 0);
+            mat.SetTextureScale("_BaseMap", Vector2.one / Mathf.Max(.01f, metresPerTile));
+            EnableEmission(mat, Color.black);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
         public static Material Glowing(string name, Color color, float intensity)
         {
             var mat = GetOrCreate(name);
@@ -986,6 +999,7 @@ namespace LostKingdom.EditorTools
 
             var gm = new GameObject("Game").AddComponent<GameManager>();
             gm.player = move; gm.cameraRig = rig; gm.spawnPoint = spawn; gm.music = music; gm.ambience = ambience; gm.openingObjective = objective;
+            rig.autoFollow = false; // the camera turns only with the mouse in every level
             return gm;
         }
 
@@ -1073,9 +1087,29 @@ namespace LostKingdom.EditorTools
         // =====================================================================
         public static void NewScene() { EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); }
 
+/// <summary>
+        /// Static batching bakes a static mesh into place at load, so a moving object marked static keeps its picture still
+        /// while its collider moves (gates that do not open, blocks you sink into, platforms that drift away from their
+        /// stone). Everything under Gameplay and every object with one of the game's own behaviours is made non-static.
+        /// </summary>
+        static void UnfreezeMovingParts()
+        {
+            var roots = new List<GameObject>();
+            foreach (var go in EditorSceneManager.GetActiveScene().GetRootGameObjects()) if (go.name == "Gameplay") roots.Add(go);
+            foreach (var mb in Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                // Scene-root managers (the title diorama, menus) hold whole static worlds: skip them.
+                if (mb && mb.GetType().Namespace == "LostKingdom" && mb.transform.parent != null) roots.Add(mb.gameObject);
+            int n = 0;
+            foreach (var root in roots)
+                foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                    if (GameObjectUtility.GetStaticEditorFlags(t.gameObject) != 0) { GameObjectUtility.SetStaticEditorFlags(t.gameObject, 0); n++; }
+            Debug.Log("LKTEST unfroze " + n + " moving or interactive parts");
+        }
+
         public static void SaveScene(string name)
         {
             string path = "Assets/Scenes/" + name + ".unity";
+            UnfreezeMovingParts();
             EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene(), path);
             var list = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
             list.RemoveAll(s => s.path == path || !File.Exists(s.path) || s.path.Contains("SampleScene") || s.path.Contains("_Recovery") || s.path.Contains("Legacy"));
