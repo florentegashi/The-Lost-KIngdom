@@ -1,32 +1,51 @@
 # The Lost Kingdom
 
-**The Lost Kingdom** is a 3D adventure platformer game developed in Unity using C#.
+**A 3D fantasy adventure made in Unity. Explore a cursed kingdom, solve its puzzles and recover the three magical crystals.**
 
-The game takes place in a forgotten kingdom where a mysterious curse has taken away all light and life. The player takes the role of an adventurer whose mission is to explore the lost kingdom, overcome various challenges, and collect three magical crystals needed to break the curse and restore the kingdom.
-
-The adventure takes place across three different environments:
-
-- **Mystic Forest:** A mysterious forest filled with dangerous obstacles, poisonous mushrooms, and platforms. The player must explore the environment and collect the first magical crystal.
-- **Ancient Cave:** An underground cave containing traps, moving platforms, and simple puzzles that challenge the player's skills and timing.
-- **Lost Temple:** The final destination, where the player faces more difficult challenges and searches for the last magical crystal.
-
-## Gameplay
-
-The game combines exploration, platforming, and puzzle-solving elements. Players can move, jump, perform double jumps, collect crystals, avoid environmental hazards, and interact with different obstacles throughout the levels.
-
-Each level introduces a different environment and challenges, making the adventure progressively more difficult.
-
-## Objective
-
-The main objective is to collect all three magical crystals, overcome the challenges in each level, and break the curse that has taken away the kingdom's light and life.
-
-## Technologies
-
-- Unity – Game Engine
-- C# – Programming Language
-- Visual Studio – Development Environment
-- GitHub – Version Control and Collaboration
+**[Play in your browser on itch.io](https://thelostkingdom.itch.io/the-lost-kingdom)** · Windows version available on the same page
 
 ---
 
-**Explore the forgotten world, collect the crystals, and restore the light.**
+## Story
+A mysterious curse has drained all light and life from a forgotten kingdom. You play as a lone adventurer who sets out to explore its ruins, overcome its challenges and gather the three magical crystals that can break the curse.
+
+## Worlds
+| World | What awaits you |
+|---|---|
+| **Mystic Forest** | A dense, mysterious forest with poisonous mushrooms, hidden paths and the first crystal |
+| **Ancient Cave** | An underground world of chasms, traps and moving platforms that test your timing |
+| **Lost Temple** | The final and hardest challenge, guarding the last crystal |
+
+Each world has its own puzzle and gets harder as the adventure goes on.
+
+## Gameplay
+- Explore open 3D environments
+- Run, jump and double jump across platforms
+- Solve a unique puzzle in each world
+- Avoid hazards and face creatures along the way
+- Open the parchment map with **M** to find your way
+
+## Online accounts and cloud saves
+- Create a free account with email and a unique username
+- Progress is saved to the cloud, so you can continue on any device
+- Every player's data is private and protected by security rules
+- The Windows version also works offline and uploads your progress later
+
+## Objective
+Collect all three magical crystals, overcome every world and restore light to the lost kingdom.
+
+## Technologies
+- **Unity**: game engine
+- **C#**: programming language
+- **Firebase**: authentication and cloud saves (Firestore)
+- **WebGL**: browser version, hosted on itch.io
+- **Visual Studio**: development environment
+- **GitHub**: version control
+
+## Platforms
+- Browser (Chrome and Edge recommended), desktop only
+- Windows
+
+---
+
+*Explore the forgotten world, collect the crystals and restore the light.*
