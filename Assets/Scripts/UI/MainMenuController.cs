@@ -1,4 +1,5 @@
 using System.Collections;
+using LostKingdom.Online;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -21,6 +22,9 @@ namespace LostKingdom
         CanvasGroup menuGroup;
         GameObject settings, credits, confirm, victory, levels;
         Button continueButton;
+        Image[] crystalIcons;
+        AccountScreens accounts;
+        ProfileView profile;
         Vector3 camBase;
         bool idle;
 
@@ -35,8 +39,22 @@ namespace LostKingdom
             BuildUI();
             if (!story) story = gameObject.AddComponent<KingdomStory>();
             story.world = world; story.cam = cam;
+            PlayerSessionManager.Instance.ProgressReloaded += OnProgressReloaded;
             if (PlayEndingOnLoad) { PlayEndingOnLoad = false; StartCoroutine(Ending()); }
             else EnterIdle(true);
+        }
+
+        void OnDestroy() { if (PlayerSessionManager.Existing) PlayerSessionManager.Existing.ProgressReloaded -= OnProgressReloaded; }
+
+        /// <summary>The cloud had newer progress, or the session ended: show the title again with the current state.</summary>
+        void OnProgressReloaded() { if (idle && menuGroup.interactable) EnterIdle(false); }
+
+        async void Logout()
+        {
+            CloseOverlay(profile.gameObject, false);
+            ShowMenu(false);
+            await PlayerSessionManager.Instance.Logout();
+            if (this) EnterIdle(false);
         }
 
         void EnterIdle(bool fadeIn)
@@ -53,8 +71,13 @@ namespace LostKingdom
             idle = true;
             AudioDirector.Instance.PlayMusic(Music.Menu, 2.5f);
             AudioDirector.Instance.PlayAmbience(restored ? Ambience.Forest : Ambience.Night, 2.5f);
-            RefreshContinue();
-            ShowMenu(true);
+            RefreshCrystals();
+            if (PlayerSessionManager.Instance.CanPlay)
+            {
+                accounts.Hide(); RefreshContinue(); ShowMenu(true);
+                if (fadeIn) _ = PlayerSessionManager.Instance.RefreshFromCloud();
+            }
+            else { ShowMenu(false); accounts.Begin(); }
             if (fadeIn) SceneFlow.FadeTo(0, 1.8f);
         }
 
@@ -66,7 +89,7 @@ namespace LostKingdom
             cam.transform.position = Vector3.Lerp(cam.transform.position, camBase + sway, 1 - Mathf.Exp(-.8f * Time.unscaledDeltaTime));
             var look = Quaternion.LookRotation(world.menuLookAt.position + new Vector3(Mathf.Sin(t * .09f) * 6, 0, 0) - cam.transform.position);
             cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, look, 1 - Mathf.Exp(-1.2f * Time.unscaledDeltaTime));
-            if (DemoInput.Pause) { if (settings.activeSelf) CloseOverlay(settings); else if (credits.activeSelf) CloseOverlay(credits); else if (confirm.activeSelf) CloseOverlay(confirm); else if (levels.activeSelf) CloseOverlay(levels); }
+            if (DemoInput.Pause) { if (settings.activeSelf) CloseOverlay(settings); else if (profile.gameObject.activeSelf) CloseOverlay(profile.gameObject); else if (credits.activeSelf) CloseOverlay(credits); else if (confirm.activeSelf) CloseOverlay(confirm); else if (levels.activeSelf) CloseOverlay(levels); }
         }
 
         // ---------------- UI ----------------
@@ -97,20 +120,22 @@ namespace LostKingdom
 
             var buttons = UIKit.Rect(menu, "Buttons");
             UIKit.PlacePivot(buttons, new Vector2(0, 1), new Vector2(0, 1), new Vector2(150, -590), new Vector2(380, 470));
-            UIKit.Column(buttons, 14, TextAnchor.UpperLeft);
-            continueButton = UIKit.Button(buttons, "Continue", Continue, new Vector2(360, 60), true);
-            UIKit.Button(buttons, "New Game", NewGame, new Vector2(360, 60));
-            UIKit.Button(buttons, "Levels", OpenLevels, new Vector2(360, 60));
-            UIKit.Button(buttons, "Settings", () => OpenOverlay(settings), new Vector2(360, 60));
-            UIKit.Button(buttons, "Credits", () => OpenOverlay(credits), new Vector2(360, 60));
-            UIKit.Button(buttons, "Exit", Quit, new Vector2(360, 60));
+            UIKit.Column(buttons, 10, TextAnchor.UpperLeft);
+            var size = new Vector2(360, 57);
+            continueButton = UIKit.Button(buttons, "Continue", Continue, size, true);
+            UIKit.Button(buttons, "New Game", NewGame, size);
+            UIKit.Button(buttons, "Levels", OpenLevels, size);
+            UIKit.Button(buttons, "Profile", () => OpenOverlay(profile.gameObject), size);
+            UIKit.Button(buttons, "Settings", () => OpenOverlay(settings), size);
+            UIKit.Button(buttons, "Credits", () => OpenOverlay(credits), size);
+            if (Application.platform != RuntimePlatform.WebGLPlayer) UIKit.Button(buttons, "Exit", Quit, size); // A browser game cannot close its tab.
 
             var crystals = UIKit.Rect(menu, "Crystal progress");
             UIKit.PlacePivot(crystals, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-80, 64), new Vector2(330, 90));
+            crystalIcons = new Image[3];
             for (int i = 0; i < 3; i++)
             {
-                bool has = GameProgress.HasCrystal(i);
-                var icon = UIKit.Image(crystals, UIKit.CrystalSprite(), has ? Levels.All[i].Accent : new Color(1, 1, 1, .16f), "Crystal " + i);
+                var icon = crystalIcons[i] = UIKit.Image(crystals, UIKit.CrystalSprite(), Color.white, "Crystal " + i);
                 UIKit.PlacePivot(icon.rectTransform, new Vector2(0, .5f), new Vector2(.5f, .5f), new Vector2(40 + i * 64, 6), new Vector2(34, 52));
             }
             var crystalsLabel = UIKit.Text(crystals, "CRYSTALS RESTORED", 15, UIKit.TextDim, TextAlignmentOptions.BottomLeft, UIKit.TitleFont);
@@ -119,8 +144,10 @@ namespace LostKingdom
 
             settings = SettingsView.Build(root, () => CloseOverlay(settings));
             credits = BuildCredits(root);
+            profile = ProfileView.Build(root, () => CloseOverlay(profile.gameObject), Logout);
             confirm = BuildConfirm(root);
             levels = new GameObject("Levels placeholder"); levels.transform.SetParent(root, false); levels.SetActive(false);
+            accounts = AccountScreens.Create(root, () => EnterIdle(false));
             canvas.gameObject.SetActive(true);
         }
 
@@ -226,6 +253,8 @@ namespace LostKingdom
             SceneFlow.Load(level.Scene, "Chapter " + level.Numeral + "  ·  " + level.Title, level.Tagline);
         }
 
+        void RefreshCrystals() { for (int i = 0; i < 3; i++) crystalIcons[i].color = GameProgress.HasCrystal(i) ? Levels.All[i].Accent : new Color(1, 1, 1, .16f); }
+
         void RefreshContinue()
         {
             bool has = GameProgress.HasSave;
@@ -297,6 +326,7 @@ namespace LostKingdom
                 UIKit.Place((RectTransform)menuButton.transform, new Vector2(.5f, .5f), new Vector2(-175, -200), new Vector2(320, 60));
                 var quit = UIKit.Button(panel, "Exit Game", Quit, new Vector2(320, 60));
                 UIKit.Place((RectTransform)quit.transform, new Vector2(.5f, .5f), new Vector2(175, -200), new Vector2(320, 60));
+                quit.gameObject.SetActive(Application.platform != RuntimePlatform.WebGLPlayer);
                 victory = panel.gameObject;
             }
             victory.SetActive(true);

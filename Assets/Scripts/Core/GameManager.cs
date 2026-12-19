@@ -40,25 +40,36 @@ namespace LostKingdom
             AudioDirector.Ensure();
             GameSettings.Apply();
             Level = Levels.Current;
+            GameProgress.AchievementEarned += OnAchievement;
         }
 
-        void OnDestroy() { if (Instance == this) Instance = null; Time.timeScale = 1; }
+        void OnDestroy() { GameProgress.AchievementEarned -= OnAchievement; if (Instance == this) Instance = null; Time.timeScale = 1; }
+
+        void OnAchievement(string title) { if (ui) ui.Notify("Achievement earned: " + title); }
 
         void Start()
         {
             if (Level != null) GameProgress.EnterLevel(Level.Index);
+            // Continue from the last resting place of this level, also when it was reached on another device.
+            bool resumed = Level != null && GameProgress.HasCheckpoint(Level.Scene);
+            string resumedObjective = resumed ? GameProgress.Data.checkpoint.objective : null;
             UIKit.EnsureEventSystem();
             ui = GameUI.Create(this);
             if (spawnPoint && player)
             {
                 checkpoint = spawnPoint.position; checkpointRotation = spawnPoint.rotation;
+                if (resumed)
+                {
+                    var saved = GameProgress.Data.checkpoint;
+                    checkpoint = new Vector3(saved.x, saved.y, saved.z); checkpointRotation = Quaternion.Euler(0, saved.yaw, 0); checkpointName = saved.name;
+                }
                 player.Teleport(checkpoint, checkpointRotation);
             }
             else if (player) { checkpoint = player.transform.position; checkpointRotation = player.transform.rotation; }
             if (cameraRig) cameraRig.SnapBehindTarget();
             AudioDirector.Instance.PlayMusic(music, 4);
             AudioDirector.Instance.PlayAmbience(ambience, 3);
-            SetObjective(openingObjective, false);
+            SetObjective(string.IsNullOrEmpty(resumedObjective) ? openingObjective : resumedObjective, false);
             Lives = startingLives; ui.SetLives(Lives);
             ui.SetHealth(player ? player.Health : 3, player ? player.maxHealth : 3);
             ui.RefreshCrystals();
@@ -73,8 +84,24 @@ namespace LostKingdom
             ui.ShowBanner(Level.Title, Level.Tagline);
         }
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int LostKingdomMouseHeld();
+        bool mouseWasHeld;
+
+        /// <summary>In a browser, Escape first takes the mouse away from the game. That must pause it, as Escape does on Windows.</summary>
+        void PauseWhenMouseIsTaken()
+        {
+            bool held = LostKingdomMouseHeld() != 0;
+            if (mouseWasHeld && !held && State == GameState.Playing && !SceneFlow.Busy) SetPaused(true);
+            mouseWasHeld = held;
+        }
+#endif
+
         void Update()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            PauseWhenMouseIsTaken();
+#endif
             Cursor.lockState = State == GameState.Playing || State == GameState.Cinematic ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = Cursor.lockState != CursorLockMode.Locked;
             if (SceneFlow.Busy) return;
@@ -137,6 +164,7 @@ namespace LostKingdom
         {
             if (string.IsNullOrEmpty(text) || text == Objective) return;
             Objective = text;
+            if (Level != null) GameProgress.RememberObjective(Level.Scene, text);
             if (ui) ui.SetObjective(text, announce);
         }
 
@@ -147,6 +175,7 @@ namespace LostKingdom
         {
             if ((position - checkpoint).sqrMagnitude < 4) return false;
             checkpoint = position; checkpointRotation = rotation; checkpointName = displayName;
+            if (Level != null) GameProgress.SetCheckpoint(Level.Scene, checkpointName, position, rotation.eulerAngles.y, Objective);
             return true;
         }
 
@@ -191,6 +220,7 @@ namespace LostKingdom
         IEnumerator GameOver()
         {
             State = GameState.GameOver;
+            GameProgress.ClearCheckpoint(); // The chapter starts over after a game over.
             ui.ShowHUD(false); ui.SetPrompt("");
             AudioDirector.Instance.Play(Sfx.CurseBoom, .8f);
             yield return new WaitForSeconds(1.6f);

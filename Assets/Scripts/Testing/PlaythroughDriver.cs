@@ -1,4 +1,4 @@
-#if UNITY_EDITOR
+#if UNITY_EDITOR || LK_ONLINE_TEST
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -13,7 +13,8 @@ namespace LostKingdom.Testing
     /// <summary>
     /// Editor-only automated play-through. Started by LostKingdom.EditorTools.PlaythroughTest in play mode: plays the
     /// whole game from the title screen to the ending through simulated input and direct interactions, checks each
-    /// mechanic, captures screenshots to Logs/Playtest and reports every console error. Not included in builds.
+    /// mechanic, captures screenshots to Logs/Playtest and reports every console error. Only in the editor and in the test
+    /// builds (BuildTools.BuildOnlineTest*), never in the released game.
     /// </summary>
     public sealed class PlaythroughDriver : MonoBehaviour
     {
@@ -37,6 +38,21 @@ namespace LostKingdom.Testing
         }
 
         void OnDestroy() { Application.logMessageReceived -= OnLog; DemoInput.Simulated = null; Creature.Passive = false; }
+
+        // Average and slowest frame rate while a level is being played.
+        string measured; int frames; float seconds, slowest;
+
+        void Update()
+        {
+            string level = Game && Game.IsPlaying && !SceneFlow.Busy ? SceneManager.GetActiveScene().name : null;
+            if (level != measured)
+            {
+                if (measured != null && seconds > 5) Note($"{measured}: {frames / seconds:0} frames per second on average over {seconds:0} s, slowest frame {slowest * 1000:0} ms");
+                measured = level; frames = 0; seconds = slowest = 0; return;
+            }
+            if (level == null) return;
+            frames++; seconds += Time.unscaledDeltaTime; slowest = Mathf.Max(slowest, Time.unscaledDeltaTime);
+        }
 
         static void OnLog(string message, string stack, LogType type)
         {
@@ -121,6 +137,10 @@ namespace LostKingdom.Testing
 
         static IEnumerator Shot(string name)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // browser-test.mjs photographs the page itself when it reads this line.
+            Debug.Log("LKTEST SHOT " + name); yield return Wait(1f); yield break;
+#else
             yield return null; // WaitForEndOfFrame never resumes in batch mode
             var cam = Camera.main; if (!cam) yield break;
             const int w = 1600, h = 900;
@@ -137,6 +157,7 @@ namespace LostKingdom.Testing
             foreach (var kv in modes) { kv.Key.renderMode = kv.Value; }
             File.WriteAllBytes("Logs/Playtest/" + name + ".png", tex.EncodeToPNG());
             Destroy(tex);
+#endif
         }
 
         static T Find<T>() where T : UnityEngine.Object => FindAnyObjectByType<T>();
@@ -144,6 +165,7 @@ namespace LostKingdom.Testing
         // ---------------- stages ----------------
         IEnumerator Menu()
         {
+            // The play-through tests the game itself, so PlaythroughTest selects a separate device slot: no account, and no real save is touched.
             GameProgress.Erase();
             yield return WaitUntil(() => Find<MainMenuController>() != null, 30, "title screen loads");
             yield return Wait(3f);
@@ -172,6 +194,12 @@ namespace LostKingdom.Testing
         IEnumerator Forest()
         {
             yield return Shot("10_forest_start");
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // browser-test.mjs clicks into the game and then takes the mouse away, as Escape does in a browser.
+            Debug.Log("LKTEST TAKE MOUSE");
+            yield return WaitUntil(() => Game.State == GameManager.GameState.Paused, 15, "taking the mouse away in the browser pauses the game");
+            Game.SetPaused(false); yield return Wait(.5f);
+#endif
             CheckMovingPartsVisible("forest");
             // Losing: three defeats end the game; "Try again" restarts the level.
             Check(Game.Lives == 3, "the adventurer starts the level with 3 lives");

@@ -138,6 +138,27 @@ namespace LostKingdom
             return button;
         }
 
+        /// <summary>Single-line text field with a caption above it, used by the account screens.</summary>
+        public static TMP_InputField Input(Transform parent, string label, TMP_InputField.ContentType type, int limit, float width = 560)
+        {
+            var row = Rect(parent, label + " field"); row.sizeDelta = new Vector2(width, 84);
+            var caption = Text(row, label, 20, TextDim, TextAlignmentOptions.BottomLeft);
+            PlacePivot(caption.rectTransform, new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, new Vector2(width, 28));
+            var box = Image(row, ButtonSprite(), new Color(.06f, .075f, .07f, .95f), "Box"); box.raycastTarget = true;
+            PlacePivot(box.rectTransform, new Vector2(0, 0), new Vector2(0, 0), Vector2.zero, new Vector2(width, 52));
+            var area = Rect(box.transform, "Text area"); Stretch(area, box.transform); area.offsetMin = new Vector2(18, 6); area.offsetMax = new Vector2(-18, -6);
+            area.gameObject.AddComponent<RectMask2D>();
+            var text = Text(area, "", 25, TextMain, TextAlignmentOptions.MidlineLeft); Stretch(text.rectTransform, area); text.textWrappingMode = TextWrappingModes.NoWrap;
+            box.gameObject.SetActive(false); // TMP_InputField reads its references when it is enabled.
+            var field = box.gameObject.AddComponent<TMP_InputField>();
+            field.textViewport = area; field.textComponent = text; field.targetGraphic = box;
+            field.lineType = TMP_InputField.LineType.SingleLine; field.contentType = type; field.characterLimit = limit; field.richText = false;
+            field.customCaretColor = true; field.caretColor = Gold; field.caretWidth = 2; field.selectionColor = new Color(.62f, .5f, .3f, .55f);
+            var colors = field.colors; colors.highlightedColor = new Color(1.2f, 1.2f, 1.1f); colors.selectedColor = new Color(1.4f, 1.35f, 1.2f); colors.disabledColor = new Color(1, 1, 1, .4f); colors.colorMultiplier = 1.3f; field.colors = colors;
+            box.gameObject.SetActive(true);
+            return field;
+        }
+
         public static Slider Slider(Transform parent, string label, float min, float max, float value, UnityAction<float> changed, float width = 560)
         {
             var row = Rect(parent, label + " row"); row.sizeDelta = new Vector2(width, 54);
@@ -315,7 +336,9 @@ namespace LostKingdom
         public TMP_Text label;
         float target = 1, current = 1;
         Color baseColor;
-        void Start() { if (label) baseColor = label.color; }
+        void Start() => RememberColor();
+        // A button can be selected before its first frame, so the normal colour is read the first time it is needed.
+        void RememberColor() { if (label && baseColor.a <= 0) baseColor = label.color; }
         void OnDisable() { target = current = 1; transform.localScale = Vector3.one; if (label && baseColor.a > 0) label.color = baseColor; }
         public void OnPointerEnter(PointerEventData e) { Hover(true); }
         public void OnPointerExit(PointerEventData e) { Hover(false); }
@@ -328,6 +351,7 @@ namespace LostKingdom
         {
             var button = GetComponent<Button>();
             if (button && !button.interactable) return;
+            RememberColor();
             target = on ? 1.035f : 1f;
             if (label) label.color = on ? Color.Lerp(baseColor, Color.white, .45f) : baseColor;
             if (on && AudioDirector.Instance) AudioDirector.Instance.PlayUI(Sfx.UIHover);

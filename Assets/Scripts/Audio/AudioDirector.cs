@@ -59,7 +59,11 @@ namespace LostKingdom
         static void Request(string key, System.Func<float[]> generator)
         {
             if (Clips.ContainsKey(key) || Pending.ContainsKey(key)) return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            Pending[key] = Task.FromResult(generator()); // Browsers have no worker threads: Task.Run would never finish.
+#else
             Pending[key] = Task.Run(generator);
+#endif
         }
 
         static AudioClip TryGet(string key, int rate)

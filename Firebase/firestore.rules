@@ -1,0 +1,102 @@
+rules_version = '2';
+
+// The Lost Kingdom: every player can only reach their own document, and usernames are reserved atomically.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function owns(uid) { return request.auth != null && request.auth.uid == uid; }
+
+    function isCount(value, highest) { return value is int && value >= 0 && value <= highest; }
+
+    function validSettings(s) {
+      return s is map && s.keys().hasOnly(['masterVolume', 'musicVolume', 'sensitivity', 'invertY'])
+        && s.masterVolume is number && s.masterVolume >= 0 && s.masterVolume <= 1
+        && s.musicVolume is number && s.musicVolume >= 0 && s.musicVolume <= 1
+        && s.sensitivity is number && s.sensitivity >= 0.1 && s.sensitivity <= 5
+        && s.invertY is bool;
+    }
+
+    function validCheckpoint(c) {
+      return c is map && c.keys().hasOnly(['scene', 'name', 'objective', 'x', 'y', 'z', 'yaw'])
+        && c.scene in ['', 'MysticForest', 'AncientCave', 'LostTemple']
+        && c.name is string && c.name.size() <= 80
+        && c.objective is string && c.objective.size() <= 500
+        && c.x is number && c.y is number && c.z is number && c.yaw is number;
+    }
+
+    function validCrystals(d) {
+      let c = d.collectedCrystals;
+      return c is list && c.size() == 3 && c[0] is bool && c[1] is bool && c[2] is bool
+        // Recovering a crystal opens the next level, so a crystal without its open level is impossible.
+        && (!c[0] || d.unlockedLevels >= 2) && (!c[1] || d.unlockedLevels >= 3) && (!c[2] || d.unlockedLevels >= 3)
+        && (!d.kingdomRestored || c[2]);
+    }
+
+    function validPlayer(d) {
+      return d.keys().hasOnly(['username', 'usernameKey', 'createdAt', 'lastSaved', 'schema', 'journey', 'started', 'currentLevel',
+            'collectedCrystals', 'unlockedLevels', 'kingdomRestored', 'puzzleFlags', 'discoveredPlaces', 'checkpoint', 'score',
+            'bestScore', 'achievements', 'settings', 'changedAt', 'lastDevice'])
+        && d.schema == 3
+        && isCount(d.journey, 1000000) && d.started is bool
+        && isCount(d.currentLevel, 2)
+        && d.unlockedLevels is int && d.unlockedLevels >= 1 && d.unlockedLevels <= 3
+        && d.currentLevel < d.unlockedLevels
+        && d.kingdomRestored is bool
+        && validCrystals(d)
+        && d.puzzleFlags is list && d.puzzleFlags.size() <= 100
+        && d.discoveredPlaces is list && d.discoveredPlaces.size() <= 100
+        && d.achievements is list && d.achievements.size() <= 6
+        && d.achievements.hasOnly(['first-rest', 'crystal-1', 'crystal-2', 'crystal-3', 'wayfarer', 'kingdom-restored'])
+        && isCount(d.score, 30000) && isCount(d.bestScore, 30000) && d.bestScore >= d.score
+        && validCheckpoint(d.checkpoint) && validSettings(d.settings)
+        && d.changedAt is int && d.lastDevice is string && d.lastDevice.size() <= 64
+        && d.lastSaved == request.time;
+    }
+
+    match /players/{uid} {
+      allow get: if owns(uid);
+
+      // Registration: a fresh profile together with the reservation of its username, in the same commit.
+      allow create: if owns(uid)
+        && validPlayer(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.username is string
+        && request.resource.data.username.matches('^[A-Za-z][A-Za-z0-9_]{2,19}$')
+        && request.resource.data.usernameKey == request.resource.data.username.lower()
+        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.usernameKey)).data.uid == uid
+        && request.resource.data.unlockedLevels == 1 && request.resource.data.bestScore == 0
+        && request.resource.data.collectedCrystals == [false, false, false]
+        && request.resource.data.achievements == [];
+
+      // Saving: the identity never changes, and what a player has earned for good cannot shrink.
+      allow update: if owns(uid)
+        && validPlayer(request.resource.data)
+        && request.resource.data.username == resource.data.username
+        && request.resource.data.usernameKey == resource.data.usernameKey
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.journey >= resource.data.journey
+        && request.resource.data.unlockedLevels >= resource.data.unlockedLevels
+        && request.resource.data.bestScore >= resource.data.bestScore
+        && request.resource.data.achievements.hasAll(resource.data.achievements)
+        && request.time >= resource.data.lastSaved + duration.value(1, 's');
+
+      // No list (nobody can browse players) and no delete.
+    }
+
+    match /usernames/{name} {
+      // Lets the registration screen check one exact name. The document only holds the owner's UID, never an email.
+      allow get: if true;
+
+      allow create: if request.auth != null
+        && name.matches('^[a-z][a-z0-9_]{2,19}$')
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        // One name per account: the profile must be created by this same commit and use this name.
+        && !exists(/databases/$(database)/documents/players/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/players/$(request.auth.uid)).data.usernameKey == name;
+
+      // No update and no delete: a name cannot be taken over.
+    }
+  }
+}

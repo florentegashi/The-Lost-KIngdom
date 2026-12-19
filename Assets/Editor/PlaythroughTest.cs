@@ -24,12 +24,14 @@ namespace LostKingdom.EditorTools
         static void Start(bool exitWhenDone)
         {
             EditorSceneManager.OpenScene("Assets/Scenes/MainMenu.unity");
+            SessionState.SetString(Online.PlayerSessionManager.TestSlotKey, "playthrough");
             SessionState.SetBool(Flag, true); SessionState.SetBool(ExitFlag, exitWhenDone);
             EditorApplication.EnterPlaymode();
         }
 
         static void OnPlayMode(PlayModeStateChange change)
         {
+            if (change == PlayModeStateChange.ExitingPlayMode) SessionState.EraseString(Online.PlayerSessionManager.TestSlotKey);
             if (change != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Flag, false)) return;
             SessionState.SetBool(Flag, false);
             bool exit = SessionState.GetBool(ExitFlag, false);
